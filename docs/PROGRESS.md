@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated on 2026-12-14. This tracker records current status. The
+Last updated on 2026-12-16. This tracker records current status. The
 [master plan](MASTER_PLAN.md) preserves the original v2 roadmap and checklist.
 
 ## Stage 0 — Foundation and local setup
@@ -74,9 +74,26 @@ locked dependencies and a separate PostgreSQL volume on port 55433.
 - The [CI workflow](../.github/workflows/ci.yml) runs on pushes and pull
   requests. Hosted execution is unverified because no remote is configured.
 
-## Next action — 1A
+## Stage 1 — Core monitoring engine
 
-Define the source adapter interface and normalized observation schema.
+- [x] **1A** Define the adapter interface and normalized observation schema.
+- [ ] **1B** Fetch approved URLs with destination checks, time and size
+  limits, redirect validation and clear failure results.
+- [ ] **1C** Parse HTML and RSS from controlled fixtures.
+- [ ] **1D** Evaluate keyword, text change, numeric threshold and stock rules.
+- [ ] **1E** Compare baselines, retain evidence, suppress duplicates and
+  demonstrate the full flow on fixtures.
 
-Stages 1–13 remain pending. See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
-for their scope and completion criteria.
+### 1A verification
+
+All 16 offline adapter tests passed. They cover successful observations,
+missing and malformed inputs, UTC timestamps, unknown stock, exact prices,
+content hashing and JSON round trips. Ruff passed. With Docker Desktop
+and PostgreSQL running, all 20 backend tests passed.
+
+### Next action — 1B
+
+Build the HTTP fetcher and test it with controlled responses. Failed checks
+must preserve the last successful observation. Live integrations are pending.
+See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
+for the remaining stages and completion criteria.

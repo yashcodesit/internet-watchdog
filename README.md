@@ -36,8 +36,11 @@ conditions are met.
 
 ## Project Status
 
-Stage 0 is complete. The local app can connect to the API and PostgreSQL.
-Monitoring starts in Stage 1.
+Stage 1A defines how parsers return observations and report failed checks.
+The local app connects to the API and PostgreSQL. Live monitoring is pending.
+
+With backend dependencies installed, run the adapter tests offline from
+the repository root with `backend\.venv\Scripts\python.exe -m pytest backend/tests/test_observation.py -q`.
 
 ## Run locally on Windows
 
