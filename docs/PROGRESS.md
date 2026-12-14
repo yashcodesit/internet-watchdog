@@ -8,7 +8,7 @@ Last updated on 2026-12-14. This tracker records current status. The
 - [x] **0A** Initialize Git, write the [README](../README.md), add ignore
   rules, save the master plan, record [architecture decisions](DECISIONS.md)
   and create this tracker.
-- [ ] **0B** Verify Python, Node.js LTS, Git, Docker and Compose locally
+- [x] **0B** Verify Python, Node.js LTS, Git, Docker and Compose locally
   and record the tested versions.
 - [ ] **0C** Scaffold FastAPI, React/Vite and PostgreSQL. Add a safe
   `.env.example` and verify local secrets stay out of Git.
@@ -26,11 +26,36 @@ and the smoke tests pass.
   `.env.example`.
 - No application tests exist yet.
 
-## Next action — 0B
+## 0B verification on Windows
 
-Python 3.14.5 ran by direct path, but the default `python` command failed
-in the setup shell. Check command resolution and confirm that Docker can
-reach its engine. Record the verified tool versions before scaffolding.
+These versions were tested on 2026-12-14. They are not minimum requirements.
+
+| Tool | Tested version | Check |
+| --- | --- | --- |
+| Python | 3.14.5 | `python --version` and `import venv` |
+| pip | 26.1.1 | `python -m pip --version` |
+| Node.js | 24.16.0 LTS (Krypton) | `node -p "process.version + ' ' + process.release.lts"` |
+| npm | 11.7.0 | `npm.cmd --version` |
+| Git | 2.52.0.windows.1 | `git --version` |
+| Docker client and Linux engine | 29.10.1 | `docker version` returned both versions |
+| Docker Compose | 5.8.1 | `docker compose version` and `docker compose ls --quiet` passed |
+
+On this machine the Windows Store alias takes precedence over Python.
+In a new PowerShell session, run the following before using Python.
+This changes only the current session.
+
+```powershell
+$env:Path = "$HOME\AppData\Local\Python\bin;$env:Path"
+python --version
+python -m pip --version
+```
+
+If the Linux engine is offline, run `docker desktop start` and check
+that `docker version` reports both client and server versions.
+
+## Next action — 0C
+
+Scaffold FastAPI, React/Vite and PostgreSQL with an example environment file.
 
 Stages 1–13 remain pending. See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for their scope and completion criteria.
