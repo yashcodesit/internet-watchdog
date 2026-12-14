@@ -40,6 +40,45 @@ Currently under development.
 
 Current Stage: Stage 0 - Project Foundation
 
+## Run locally on Windows
+
+Use PowerShell from the repository root with uv, Node.js 24 LTS and
+Docker Desktop running Linux containers. The backend uses Python 3.12.
+uv downloads it if needed and creates `backend/.venv`.
+
+Run this setup once. Keep the generated password in the ignored `.env`
+file. PostgreSQL uses it when it first initializes the data volume.
+
+```powershell
+if (!(Test-Path .env)) {
+    $password = [guid]::NewGuid().ToString("N")
+    (Get-Content .env.example) -replace '^POSTGRES_PASSWORD=$', "POSTGRES_PASSWORD=$password" | Set-Content -Encoding ascii .env
+}
+uv sync --project backend --locked
+npm.cmd --prefix frontend ci
+```
+
+Start the database and API in one terminal.
+
+```powershell
+docker compose up -d --wait db
+backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload
+```
+
+Start the frontend in a second terminal from the same repository root.
+
+```powershell
+npm.cmd --prefix frontend run dev
+```
+
+Open [the local app](http://127.0.0.1:5173) and look for the API version.
+Vite forwards `/api/` to FastAPI at [127.0.0.1:8000](http://127.0.0.1:8000/docs).
+This checks the API only. PostgreSQL listens on loopback port 5433 by
+default. Change `POSTGRES_PORT` in `.env` if that port is busy.
+
+Press Ctrl+C in each terminal to stop the development servers. Run
+`docker compose stop db` to stop PostgreSQL and keep its data.
+
 ## Documentation
 
 - [Master Plan](docs/MASTER_PLAN.md)
