@@ -73,11 +73,32 @@ npm.cmd --prefix frontend run dev
 
 Open [the local app](http://127.0.0.1:5173) and look for the API version.
 Vite forwards `/api/` to FastAPI at [127.0.0.1:8000](http://127.0.0.1:8000/docs).
-This checks the API only. PostgreSQL listens on loopback port 5433 by
+The page checks the API only. PostgreSQL listens on loopback port 5433 by
 default. Change `POSTGRES_PORT` in `.env` if that port is busy.
 
 Press Ctrl+C in each terminal to stop the development servers. Run
 `docker compose stop db` to stop PostgreSQL and keep its data.
+
+## Verify the local setup
+
+Keep PostgreSQL and the API running. In a separate PowerShell terminal
+at the repository root, run the same checks as CI.
+
+```powershell
+backend\.venv\Scripts\ruff.exe check backend
+backend\.venv\Scripts\python.exe -m pytest backend -q
+npm.cmd --prefix frontend run lint
+npm.cmd --prefix frontend run build
+npm.cmd --prefix frontend test
+```
+
+The frontend test starts its own temporary Vite server. It loads the page
+and checks both API metadata and database readiness through the proxy.
+
+- [Liveness](http://127.0.0.1:8000/health/live) returns HTTP 200 while
+  FastAPI is responding, even if the database goes offline.
+- [Readiness](http://127.0.0.1:8000/health/ready) runs a PostgreSQL query.
+  If it returns HTTP 503, check `docker compose ps` and your local `.env`.
 
 ## Documentation
 
