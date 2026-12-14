@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "lint": "eslint . --max-warnings 0",
+    "test": "node --test tests/smoke.test.js",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
@@ -12,12 +14,15 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.1.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.0",
+    "eslint": "^10.17.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
     "vite": "^8.0.0"
   }
 }

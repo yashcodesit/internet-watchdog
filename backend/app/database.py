@@ -2,7 +2,6 @@ from sqlalchemy import URL, create_engine
 
 from .config import Settings
 
-
 settings = Settings()
 engine = create_engine(
     URL.create(
@@ -14,4 +13,6 @@ engine = create_engine(
         database=settings.postgres_db,
     ),
     pool_pre_ping=True,
+    pool_timeout=3,
+    connect_args={"connect_timeout": 3},
 )

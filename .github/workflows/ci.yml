@@ -1,0 +1,39 @@
+name: CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.19"
+      - name: Install locked dependencies
+        run: |
+          uv sync --project backend --locked
+          npm --prefix frontend ci
+      - name: Lint and build
+        run: |
+          backend/.venv/bin/ruff check backend
+          npm --prefix frontend run lint
+          npm --prefix frontend run build
+      - name: Start PostgreSQL
+        run: |
+          sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env.example > .env
+          docker compose up -d --wait db
+      - name: Test API and Vite proxy
+        run: |
+          backend/.venv/bin/python -m pytest backend -q
+          backend/.venv/bin/python -m uvicorn app.main:app --app-dir backend &
+          api_pid=$!
+          trap 'kill "$api_pid"' EXIT
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/health/ready
+          npm --prefix frontend test
