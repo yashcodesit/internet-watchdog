@@ -36,9 +36,8 @@ conditions are met.
 
 ## Project Status
 
-Currently under development.
-
-Current Stage: Stage 0 - Project Foundation
+Stage 0 is complete. The local app can connect to the API and PostgreSQL.
+Monitoring starts in Stage 1.
 
 ## Run locally on Windows
 

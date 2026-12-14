@@ -12,11 +12,9 @@ Last updated on 2026-12-14. This tracker records current status. The
   and record the tested versions.
 - [x] **0C** Scaffold FastAPI, React/Vite and PostgreSQL. Add a safe
   `.env.example` and verify local secrets stay out of Git.
-- [ ] **0D** Add health endpoints, lint and test commands, and CI.
+- [x] **0D** Add health endpoints, lint and test commands, and CI.
 
-Stage 0 passes when a fresh clone starts with the documented commands,
-the frontend reaches the backend, the backend connects to PostgreSQL
-and the smoke tests pass.
+Stage 0 passed the fresh-clone check on 2026-12-14.
 
 ## 0A verification
 
@@ -24,7 +22,6 @@ and the smoke tests pass.
 - All local Markdown links resolve to tracked files in the initial commit.
 - Git ignores `.env`, `backend/.env` and `frontend/.env.local` while allowing
   `.env.example`.
-- No application tests exist yet.
 
 ## 0B verification on Windows
 
@@ -64,10 +61,22 @@ that `docker version` reports both client and server versions.
 - Git ignores the local password file, virtual environment, node_modules
   and build output. See the [README](../README.md) for startup commands.
 
-## Next action — 0D
+## 0D verification on Windows
 
-Add health endpoints, lint and test commands, and CI. Verify the full
-startup sequence from a fresh clone before closing Stage 0.
+Verified commit `42887a0` in a fresh local clone with new credentials,
+locked dependencies and a separate PostgreSQL volume on port 55433.
+
+- Ruff, ESLint, TypeScript and the Vite production build passed.
+- Four pytest tests passed, including a live PostgreSQL query and a
+  simulated outage that returned HTTP 503 without exposing driver details.
+- The Vite smoke test loaded the page and fetched API metadata and
+  database readiness through the proxy. Both requests returned HTTP 200.
+- The [CI workflow](../.github/workflows/ci.yml) runs on pushes and pull
+  requests. Hosted execution is unverified because no remote is configured.
+
+## Next action — 1A
+
+Define the source adapter interface and normalized observation schema.
 
 Stages 1–13 remain pending. See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for their scope and completion criteria.
