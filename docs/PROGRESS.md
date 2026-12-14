@@ -10,7 +10,7 @@ Last updated on 2026-12-14. This tracker records current status. The
   and create this tracker.
 - [x] **0B** Verify Python, Node.js LTS, Git, Docker and Compose locally
   and record the tested versions.
-- [ ] **0C** Scaffold FastAPI, React/Vite and PostgreSQL. Add a safe
+- [x] **0C** Scaffold FastAPI, React/Vite and PostgreSQL. Add a safe
   `.env.example` and verify local secrets stay out of Git.
 - [ ] **0D** Add health endpoints, lint and test commands, and CI.
 
@@ -53,9 +53,21 @@ python -m pip --version
 If the Linux engine is offline, run `docker desktop start` and check
 that `docker version` reports both client and server versions.
 
-## Next action — 0C
+## 0C verification on Windows
 
-Scaffold FastAPI, React/Vite and PostgreSQL with an example environment file.
+- uv created the Python 3.12.13 environment. The locked sync passed.
+- The TypeScript check and Vite production build passed.
+- The database container stopped cleanly after initial setup. After
+  restarting it with Compose, SQLAlchemy queried PostgreSQL 17.12 on
+  port 5433 and returned the expected database name and test value.
+- FastAPI, the Vite page and the proxied `/api/` request returned HTTP 200.
+- Git ignores the local password file, virtual environment, node_modules
+  and build output. See the [README](../README.md) for startup commands.
+
+## Next action — 0D
+
+Add health endpoints, lint and test commands, and CI. Verify the full
+startup sequence from a fresh clone before closing Stage 0.
 
 Stages 1–13 remain pending. See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for their scope and completion criteria.
