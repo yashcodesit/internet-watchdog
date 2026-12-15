@@ -80,3 +80,24 @@ at most three redirects and a 2 MiB body limit. Only a nonempty HTTP 200
 response with identity encoding is accepted. Servers that insist on
 compression are unsupported for now. Callers should retain the previous
 observation on `FetchError`. Retry scheduling belongs to the worker.
+
+## 007 — Parse static documents offline
+
+Adopted on 2026-12-16 for Stage 1C.
+
+The [HTML reader](../backend/app/adapters/html.py) expects UTF-8 and
+returns one item per page. It strips scripts, styles, templates and
+explicitly hidden elements before collapsing whitespace. It does not run
+JavaScript or compute CSS visibility. Pages without body text produce
+a failed check.
+
+The [feed reader](../backend/app/adapters/rss.py) passes an in-memory
+stream to Feedparser. It keeps RSS and Atom entries in source order.
+Links are evidence only. A link found in a feed never grants permission
+to fetch it. Malformed feeds fail as a whole to avoid comparing partial
+results with a previous snapshot.
+
+An item's optional `published_at` records a source timestamp with an
+explicit time zone, normalized to UTC. Date-only values, update times and
+fetch times do not establish a publication instant. Missing publication
+timestamps are omitted from serialization to keep older hashes stable.
