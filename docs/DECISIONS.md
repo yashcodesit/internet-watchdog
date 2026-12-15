@@ -59,3 +59,24 @@ Adapters raise `ParseError` for malformed documents. Empty output and
 invalid facts also produce a failed check, which carries no items and
 cannot serve as a new baseline. This conservative rule also treats an
 empty feed as missing data until a source can reliably confirm emptiness.
+
+## 006 — Review exact HTTPS destinations before fetching
+
+Adopted on 2026-12-16 for Stage 1B.
+
+The [fetcher](../backend/app/fetcher.py) takes a trusted set of canonical
+URLs. It starts empty. Before adding a source, record its access terms,
+rate limits, robots guidance and permitted redirect targets. Keep the
+allowlist separate from user input. Paths and query strings count.
+
+Every hop must use HTTPS on port 443. The fetcher checks all DNS answers,
+rejects mixed public and restricted results and connects to the first
+approved IP with the original TLS hostname and Host header. A fresh
+connection per hop avoids sharing sessions across hosts. The deployment
+environment still needs outbound network restrictions.
+
+Downloads have a 15-second total deadline, 5-second operation timeouts,
+at most three redirects and a 2 MiB body limit. Only a nonempty HTTP 200
+response with identity encoding is accepted. Servers that insist on
+compression are unsupported for now. Callers should retain the previous
+observation on `FetchError`. Retry scheduling belongs to the worker.

@@ -77,7 +77,7 @@ locked dependencies and a separate PostgreSQL volume on port 55433.
 ## Stage 1 — Core monitoring engine
 
 - [x] **1A** Define the adapter interface and normalized observation schema.
-- [ ] **1B** Fetch approved URLs with destination checks, time and size
+- [x] **1B** Fetch approved URLs with destination checks, time and size
   limits, redirect validation and clear failure results.
 - [ ] **1C** Parse HTML and RSS from controlled fixtures.
 - [ ] **1D** Evaluate keyword, text change, numeric threshold and stock rules.
@@ -91,9 +91,17 @@ missing and malformed inputs, UTC timestamps, unknown stock, exact prices,
 content hashing and JSON round trips. Ruff passed. With Docker Desktop
 and PostgreSQL running, all 20 backend tests passed.
 
-### Next action — 1B
+### 1B verification
 
-Build the HTTP fetcher and test it with controlled responses. Failed checks
-must preserve the last successful observation. Live integrations are pending.
+All 61 backend tests passed, including 41 fetcher cases. Ruff passed.
+The tests replaced DNS and TCP with controlled responses and checked
+destination pinning, TLS hostname settings, redirect validation, DNS
+changes, timeouts, body limits and HTTP errors. No live source was
+contacted. The URL allowlist is empty by default.
+
+### Next action — 1C
+
+Implement HTML text and RSS adapters with local fixtures. Test how they
+handle malformed documents and missing fields before evaluating rules.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
