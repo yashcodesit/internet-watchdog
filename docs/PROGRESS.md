@@ -79,7 +79,7 @@ locked dependencies and a separate PostgreSQL volume on port 55433.
 - [x] **1A** Define the adapter interface and normalized observation schema.
 - [x] **1B** Fetch approved URLs with destination checks, time and size
   limits, redirect validation and clear failure results.
-- [ ] **1C** Parse HTML and RSS from controlled fixtures.
+- [x] **1C** Parse HTML and RSS from controlled fixtures.
 - [ ] **1D** Evaluate keyword, text change, numeric threshold and stock rules.
 - [ ] **1E** Compare baselines, retain evidence, suppress duplicates and
   demonstrate the full flow on fixtures.
@@ -99,9 +99,16 @@ destination pinning, TLS hostname settings, redirect validation, DNS
 changes, timeouts, body limits and HTTP errors. No live source was
 contacted. The URL allowlist is empty by default.
 
-### Next action — 1C
+### 1C verification
 
-Implement HTML text and RSS adapters with local fixtures. Test how they
-handle malformed documents and missing fields before evaluating rules.
+All 77 backend tests passed, including 16 new cases for HTML, RSS and
+Atom. The fixtures cover multilingual notices, hidden text, stable hashes,
+relative links, missing fields, publication times and malformed input.
+Ruff and the locked dependency sync passed. No live source was contacted.
+
+### Next action — 1D
+
+Evaluate keyword appearance, text changes, numeric thresholds and stock
+conditions. Test strict price boundaries and unknown values.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

@@ -36,14 +36,14 @@ conditions are met.
 
 ## Project Status
 
-Stage 1B adds an HTTPS fetcher for reviewed URLs. The allowlist starts
-empty. Live monitoring is pending.
+Stage 1C adds static HTML, RSS and Atom readers. The HTTPS fetcher still
+starts with an empty allowlist. Live monitoring is pending.
 
 With backend dependencies installed, run the adapter and fetcher tests
 offline from the repository root.
 
 ```powershell
-backend\.venv\Scripts\python.exe -m pytest backend/tests/test_observation.py backend/tests/test_fetcher.py -q
+backend\.venv\Scripts\python.exe -m pytest backend/tests/test_observation.py backend/tests/test_fetcher.py backend/tests/test_adapters.py -q
 ```
 
 ## Run locally on Windows

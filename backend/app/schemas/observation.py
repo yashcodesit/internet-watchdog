@@ -29,9 +29,17 @@ class Item(BaseModel):
     link: HttpUrl | None = None
     title: Text | None = None
     text: Text | None = None
+    published_at: AwareDatetime | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     value: Decimal | None = Field(default=None, allow_inf_nan=False)
     currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     in_stock: StrictBool | None = None
+
+    @field_validator("published_at")
+    @classmethod
+    def publication_utc(cls, value: datetime | None) -> datetime | None:
+        return value.astimezone(UTC) if value is not None else None
 
     @model_validator(mode="after")
     def validate_facts(self) -> Self:
