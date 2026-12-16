@@ -36,14 +36,29 @@ conditions are met.
 
 ## Project Status
 
-Stage 1C adds static HTML, RSS and Atom readers. The HTTPS fetcher still
-starts with an empty allowlist. Live monitoring is pending.
+Stage 1D evaluates keyword appearance, text changes, numeric thresholds
+and stock availability. The HTTPS allowlist starts empty. Live monitoring
+and notification delivery are pending.
 
-With backend dependencies installed, run the adapter and fetcher tests
+With backend dependencies installed, run the monitoring engine tests
 offline from the repository root.
 
 ```powershell
-backend\.venv\Scripts\python.exe -m pytest backend/tests/test_observation.py backend/tests/test_fetcher.py backend/tests/test_adapters.py -q
+backend\.venv\Scripts\python.exe -m pytest backend/tests --ignore=backend/tests/test_health.py -q
+```
+
+For example, this [condition](backend/app/evaluator/conditions.py) matches
+an available item priced strictly below ₹50,000. A price of ₹50,000 fails
+the comparison. Missing stock information leaves the outcome unknown.
+
+```json
+{
+  "kind": "numeric_threshold",
+  "operator": "lt",
+  "threshold": "50000",
+  "currency": "INR",
+  "require_in_stock": true
+}
 ```
 
 ## Run locally on Windows

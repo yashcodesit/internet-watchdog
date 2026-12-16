@@ -101,3 +101,25 @@ An item's optional `published_at` records a source timestamp with an
 explicit time zone, normalized to UTC. Date-only values, update times and
 fetch times do not establish a publication instant. Missing publication
 timestamps are omitted from serialization to keep older hashes stable.
+
+## 008 — Evaluate each observed item independently
+
+Adopted on 2026-12-16 for Stage 1D.
+
+The [evaluator](../backend/app/evaluator/matching.py) returns one outcome
+per current item in source order. A failed check produces no outcomes.
+The caller supplies the last successful observation. Saving state and
+deciding when to emit an event are separate responsibilities.
+
+- Numeric and stock conditions report the current state from the first
+  check. Decimal comparisons require matching currency, including unitless
+  values on both sides. Set `require_in_stock` to check availability on
+  the same item. Unknown stock cannot satisfy that requirement.
+- Keyword and text rules establish a baseline on the first check.
+  Keywords use case-insensitive substring matching within the title or
+  body. Text changes preserve case. Both rules normalize whitespace and
+  Unicode composition. Inconsistent field availability returns unknown.
+- Compare entries by external ID, falling back to link. Only single-item
+  observations can be compared without either identifier. Ambiguous
+  identities return unknown. A new entry in a consistently keyed feed
+  can introduce a keyword. Text change requires a prior version.
