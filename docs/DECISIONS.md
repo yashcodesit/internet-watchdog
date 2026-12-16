@@ -123,3 +123,25 @@ deciding when to emit an event are separate responsibilities.
   observations can be compared without either identifier. Ambiguous
   identities return unknown. A new entry in a consistently keyed feed
   can introduce a keyword. Text change requires a prior version.
+
+## 009 — Keep the last usable observation per watch and item
+
+Adopted on 2026-12-16 for Stage 1E.
+
+The [monitor](../backend/app/monitor.py) processes one rule for one
+watch and source. It skips checks at or before the last processed time.
+Failures, ambiguous identities and unknown outcomes preserve the previous
+usable facts. Feed items stay in memory when they disappear from a feed,
+so seeing the same entry again does not count as a new announcement.
+
+Price and stock matches emit on a transition from a known nonmatch.
+Set `alert_initial=True` to emit on the first known matching state of
+each item. Keyword appearance and text changes already describe transitions.
+By default, later transitions can emit again. Set `rearm=False` to limit
+each item to one event for the lifetime of this monitor.
+
+Events contain the rule, source, observation times and before-and-after
+facts. A deterministic key combines the watch, source, item identity and
+UTC check time so replaying the same transition gives the same key.
+State resets on restart and grows with distinct items. Durable storage
+and a database uniqueness constraint belong to Stage 2.

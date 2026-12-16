@@ -36,9 +36,36 @@ conditions are met.
 
 ## Project Status
 
-Stage 1D evaluates keyword appearance, text changes, numeric thresholds
-and stock availability. The HTTPS allowlist starts empty. Live monitoring
-and notification delivery are pending.
+The Stage 1 monitoring engine compares observations and produces events
+with evidence. State lasts for one process. The HTTPS allowlist starts
+empty. Scheduling, persistence and notification delivery are pending.
+
+## Run the offline monitoring demo
+
+From the repository root in PowerShell, install the locked backend
+dependencies and run the demo. Docker and database credentials are
+unnecessary for this example.
+
+```powershell
+uv sync --project backend --locked
+Push-Location backend
+try { .\.venv\Scripts\python.exe -m app.demo } finally { Pop-Location }
+```
+
+The demo reads two local HTML files as successive versions of the same
+notice page. The initial page contains the words “Results declared” inside
+a script. Only the visible announcement in check 4 triggers an event.
+
+| Check | Input | Events |
+| --- | --- | --- |
+| 1 | Initial notice | 0 |
+| 2 | Unchanged notice | 0 |
+| 3 | Simulated fetch failure | 0 |
+| 4 | Visible results announcement | 1 |
+| 5 | Same announcement again | 0 |
+
+The example URL and timestamps are fixed. The demo makes no network
+requests and sends no notifications.
 
 With backend dependencies installed, run the monitoring engine tests
 offline from the repository root.
