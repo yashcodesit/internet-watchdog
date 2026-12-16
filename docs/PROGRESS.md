@@ -81,7 +81,7 @@ locked dependencies and a separate PostgreSQL volume on port 55433.
   limits, redirect validation and clear failure results.
 - [x] **1C** Parse HTML and RSS from controlled fixtures.
 - [x] **1D** Evaluate keyword, text change, numeric threshold and stock rules.
-- [ ] **1E** Compare baselines, retain evidence, suppress duplicates and
+- [x] **1E** Compare baselines, retain evidence, suppress duplicates and
   demonstrate the full flow on fixtures.
 
 ### 1A verification
@@ -112,10 +112,18 @@ All 110 backend tests passed, including 33 evaluator tests. Ruff passed.
 Coverage includes a keyword appearing in the HTML fixture, reordered feed
 items, decimal boundaries, unknown stock, failed checks and invalid rules.
 
-### Next action — 1E
+### 1E verification and Stage 1 completion
 
-Keep the last successful baseline, record evidence for each change and
-suppress duplicate events. Demonstrate the flow on local fixtures and
-verify that unchanged pages and failed checks never produce alerts.
+All 124 backend tests passed, including 14 new monitor and demo cases.
+Ruff passed. The [offline demo](../README.md#run-the-offline-monitoring-demo)
+produced exactly one event on check 4. The initial page, an unchanged page,
+a simulated failure and a repeated match produced none. Tests also verified
+rearming, stale checks, feed reordering and deterministic evidence keys.
+No reviewed live source was available. The allowlist remains empty.
+
+### Next action — 2A
+
+Define SQLAlchemy models and Alembic migrations for PostgreSQL. The current
+monitor keeps its baseline in memory only.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

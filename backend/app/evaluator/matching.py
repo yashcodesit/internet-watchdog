@@ -38,7 +38,10 @@ def _contains(rule: KeywordAppears, item: Item) -> bool:
     )
 
 
-def _identity(item: Item) -> tuple[str, str] | None:
+type ItemKey = tuple[str, str] | None
+
+
+def item_key(item: Item) -> ItemKey:
     if item.external_id:
         return ("id", item.external_id)
     if item.link:
@@ -84,25 +87,30 @@ def evaluate(
     """Return one outcome per current item in source order. Failed checks have none."""
     if isinstance(current, FailedCheck):
         return ()
-    if previous is None or isinstance(rule, (Stock, NumericThreshold)):
-        return tuple(_evaluate_item(rule, item, None) for item in current.items)
-    if previous.source_id != current.source_id:
+    if previous is not None and previous.source_id != current.source_id:
         raise ValueError("Cannot compare observations from different sources")
+    return evaluate_items(rule, current.items, previous.items if previous else ())
+
+
+def evaluate_items(
+    rule: Condition, items: tuple[Item, ...], previous: tuple[Item, ...]
+) -> tuple[Outcome, ...]:
+    """Compare items with the last usable facts retained for this source."""
+    if not previous or isinstance(rule, (Stock, NumericThreshold)):
+        return tuple(_evaluate_item(rule, item, None) for item in items)
 
     # Never pair feed items by position. Anonymous singleton pages can be compared.
-    prior_by_key: dict[tuple[str, str] | None, Item | None] = {}
-    for item in previous.items:
-        key = _identity(item)
+    prior_by_key: dict[ItemKey, Item | None] = {}
+    for item in previous:
+        key = item_key(item)
         prior_by_key[key] = item if key not in prior_by_key else None
 
-    counts = Counter(map(_identity, current.items))
+    counts = Counter(map(item_key, items))
     previous_keys = {key[0] if key else None for key in prior_by_key}
     outcomes = []
-    for item in current.items:
-        key = _identity(item)
-        if counts[key] > 1 or (
-            key is None and (len(previous.items) != 1 or len(current.items) != 1)
-        ):
+    for item in items:
+        key = item_key(item)
+        if counts[key] > 1 or (key is None and (len(previous) != 1 or len(items) != 1)):
             outcomes.append(Outcome.UNKNOWN)
         elif key in prior_by_key and prior_by_key[key] is None:
             outcomes.append(Outcome.UNKNOWN)
