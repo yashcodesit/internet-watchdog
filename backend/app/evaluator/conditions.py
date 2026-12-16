@@ -1,0 +1,43 @@
+from decimal import Decimal
+from typing import Annotated, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
+
+from app.schemas.observation import Text
+
+
+class Rule(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class KeywordAppears(Rule):
+    kind: Literal["keyword_appears"] = "keyword_appears"
+    keyword: Text
+
+
+class TextChanged(Rule):
+    kind: Literal["text_changed"] = "text_changed"
+
+
+class NumericThreshold(Rule):
+    kind: Literal["numeric_threshold"] = "numeric_threshold"
+    operator: Literal["lt", "lte", "gt", "gte"]
+    threshold: Decimal = Field(allow_inf_nan=False)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    require_in_stock: StrictBool = False
+
+    @model_validator(mode="after")
+    def validate_price(self) -> Self:
+        if self.currency and self.threshold < 0:
+            raise ValueError("A price threshold cannot be negative")
+        return self
+
+
+class Stock(Rule):
+    kind: Literal["stock"] = "stock"
+    in_stock: StrictBool = True
+
+
+Condition = Annotated[
+    KeywordAppears | TextChanged | NumericThreshold | Stock, Field(discriminator="kind")
+]

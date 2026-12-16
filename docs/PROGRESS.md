@@ -80,7 +80,7 @@ locked dependencies and a separate PostgreSQL volume on port 55433.
 - [x] **1B** Fetch approved URLs with destination checks, time and size
   limits, redirect validation and clear failure results.
 - [x] **1C** Parse HTML and RSS from controlled fixtures.
-- [ ] **1D** Evaluate keyword, text change, numeric threshold and stock rules.
+- [x] **1D** Evaluate keyword, text change, numeric threshold and stock rules.
 - [ ] **1E** Compare baselines, retain evidence, suppress duplicates and
   demonstrate the full flow on fixtures.
 
@@ -106,9 +106,16 @@ Atom. The fixtures cover multilingual notices, hidden text, stable hashes,
 relative links, missing fields, publication times and malformed input.
 Ruff and the locked dependency sync passed. No live source was contacted.
 
-### Next action — 1D
+### 1D verification
 
-Evaluate keyword appearance, text changes, numeric thresholds and stock
-conditions. Test strict price boundaries and unknown values.
+All 110 backend tests passed, including 33 evaluator tests. Ruff passed.
+Coverage includes a keyword appearing in the HTML fixture, reordered feed
+items, decimal boundaries, unknown stock, failed checks and invalid rules.
+
+### Next action — 1E
+
+Keep the last successful baseline, record evidence for each change and
+suppress duplicate events. Demonstrate the flow on local fixtures and
+verify that unchanged pages and failed checks never produce alerts.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
