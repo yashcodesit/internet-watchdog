@@ -4,11 +4,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
+import httpx
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import Job, Source, Watch, WatchSource
+from app.models import HostLimit, Job, ObservationRecord, Source, Watch, WatchSource
 
 LEASE_TIME = timedelta(seconds=60)
 
@@ -42,6 +43,50 @@ def _interval(db: Session, source_id: UUID) -> timedelta | None:
         select(Source.minimum_interval_seconds).where(Source.id == source_id)
     )
     return timedelta(seconds=max(shortest, minimum))
+
+
+def host_key(url: httpx.URL) -> str:
+    return url.raw_host.decode("ascii").rstrip(".").lower()
+
+
+def estimate_check(
+    db: Session, watch: Watch, source: Source, last: ObservationRecord | None
+) -> tuple[str, datetime | None]:
+    """Project the first source run eligible for this individual watch."""
+    job = db.get(Job, source.id)
+    if not job or job.status == "paused":
+        return "unscheduled", None
+    if job.status == "failed":
+        return "failed", None
+
+    now = db.scalar(select(func.clock_timestamp()))
+    eligible = watch.created_at
+    if last and last.status == "ok":
+        eligible = last.fetched_at + timedelta(seconds=watch.interval_seconds)
+    running = job.status == "running" and job.lease_until > now
+    if running:
+        if eligible <= job.last_started_at:
+            return "checking", None
+        candidate = job.last_started_at
+    else:
+        candidate = job.next_run_at
+        if job.last_started_at:
+            minimum = job.last_started_at + timedelta(
+                seconds=source.minimum_interval_seconds
+            )
+            candidate = max(candidate, minimum)
+        limit = db.get(HostLimit, host_key(httpx.URL(source.canonical_url)))
+        if limit:
+            candidate = max(candidate, limit.next_allowed_at)
+    anchor = candidate if running else max(candidate, now)
+    if eligible > anchor:
+        cadence = _interval(db, source.id)
+        if cadence is None:
+            return "unscheduled", None
+        # A slower watch can skip several shared polls. Round up to the next one.
+        steps, remainder = divmod(eligible - anchor, cadence)
+        candidate = anchor + cadence * (steps + bool(remainder))
+    return ("retrying" if job.retry_until else "scheduled"), candidate
 
 
 def _release(job: Job, status: str) -> None:

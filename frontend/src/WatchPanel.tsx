@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from "react"
+import { ArrowUpRight, ChevronDown, Pause, Pencil, Play, RefreshCw, Trash2, X } from "lucide-react"
+import { api, ApiError, rule, type Item, type Watch, type WatchDetails, type WatchEvent } from "./api"
+import { CreateWatch } from "./CreateWatch"
+import { interval } from "./interval"
+
+const pageSize = 5
+const labels = {
+  scheduled: "Scheduled", retrying: "Retry scheduled", checking: "Checking",
+  unavailable: "Source unavailable", failed: "Checks stopped", paused: "Paused", unscheduled: "Not scheduled",
+}
+const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
+const times = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" })
+
+function timestamp(value: string) {
+  const date = new Date(value)
+  return <time dateTime={value} title={value}>{dates.format(date)} <span>{times.format(date)}</span></time>
+}
+
+function facts(item: Item) {
+  return [item.title, item.text,
+    item.value != null && [item.currency, item.value].filter(Boolean).join(" "),
+    item.in_stock != null && (item.in_stock ? "In stock" : "Out of stock"),
+  ].filter(Boolean).join(" · ")
+}
+
+function History({ rows }: { rows: WatchEvent[] }) {
+  if (!rows.length) return <p>No matching events yet.</p>
+  return <>{rows.slice(0, pageSize).map(({id, evidence}) =>
+    <details key={id}>
+      <summary>
+        <span>{rule(evidence)}<small>{timestamp(evidence.observed_at)}</small></span>
+        <ChevronDown size={17}/>
+      </summary>
+      {evidence.before && <p><b>Before</b> {evidence.previous_at && timestamp(evidence.previous_at)}<br/>{facts(evidence.before)}</p>}
+      <p><b>After</b><br/>{facts(evidence.after)}</p>
+      <a href={evidence.source_url} target="_blank" rel="noreferrer">View source <ArrowUpRight size={14}/></a>
+    </details>
+  )}</>
+}
+
+type Props = {
+  id: string
+  accountId: string
+  signedOut: (reason: string) => void
+  changed: (watch: Watch) => void
+  removed: () => void
+  close: () => void
+}
+
+export function WatchPanel({ id, accountId, signedOut, changed, removed, close }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [data, setData] = useState<WatchDetails>()
+  const [rows, setRows] = useState<WatchEvent[]>([])
+  const [offset, setOffset] = useState(0)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState("")
+  const [confirm, setConfirm] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const path = "/watches/" + id
+
+  function report(err: unknown) {
+    if (err instanceof ApiError && err.status === 401) signedOut("Session expired. Sign in again.")
+    else setError(err instanceof ApiError ? err.message : "Couldn’t update this watch. Try refreshing.")
+  }
+
+  async function load(start = 0) {
+    setBusy(true)
+    setError("")
+    try {
+      const [details, events] = await Promise.all([
+        api<WatchDetails>(path + "/details"),
+        api<WatchEvent[]>(path + "/events?limit=" + (pageSize + 1) + "&offset=" + start),
+      ])
+      setData(details)
+      changed(details.watch)
+      setRows(events)
+      setOffset(start)
+    } catch (err) {
+      report(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    const element = dialog.current!
+    element.showModal()
+    void load()
+    return () => element.close()
+  }, [id])
+
+  async function update(action: "active" | "paused" | "delete") {
+    if (busy) return
+    setBusy(true)
+    setError("")
+    try {
+      if (action === "delete") {
+        await api(path, undefined, "DELETE")
+        removed()
+      } else {
+        const watch = await api<Watch>(path, {status: action}, "PATCH")
+        changed(watch)
+        setData(undefined)
+        await load()
+      }
+    } catch (err) {
+      report(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const paused = data?.watch.status === "paused"
+  return <dialog ref={dialog} className="composer watch-panel" aria-labelledby="detail-title"
+    onCancel={e => {e.preventDefault(); if (!busy) { if (confirm) setConfirm(false); else close() }}}>
+    <div className="heading">
+      <h2 id="detail-title">{confirm ? "Delete watch?" : "Watch details"}</h2>
+      <div className="actions">
+        {!confirm && <button onClick={() => load()} disabled={busy} aria-label="Refresh details"><RefreshCw size={18}/></button>}
+        <button onClick={close} disabled={busy} aria-label="Close details"><X size={20}/></button>
+      </div>
+    </div>
+    {error && <p role="alert" className="error">{error}</p>}
+    {busy && <p role="status">Updating…</p>}
+    {data && <>
+      <section className="watch-summary">
+        <h3>{rule(data.watch)}</h3>
+        {data.source ? <a href={data.source.canonical_url} target="_blank" rel="noreferrer">
+          {data.source.canonical_url} <ArrowUpRight size={14}/></a> : <p>Source unavailable</p>}
+      </section>
+      {confirm ? <>
+        <p>This permanently removes the watch, its event history and queued notifications. Other watches are unaffected.</p>
+        <div className="actions">
+          <button className="outline" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
+          <button className="primary danger" disabled={busy} onClick={() => update("delete")}>Confirm deletion</button>
+        </div>
+      </> : <>
+        <dl className="schedule">
+          <div><dt>Monitoring</dt><dd>{labels[data.state]}</dd></div>
+          <div><dt>Interval</dt><dd>{interval(data.watch.interval_seconds)}</dd></div>
+          <div><dt>Last check</dt><dd>{data.last_check_at ? timestamp(data.last_check_at) : "No checks yet"}</dd></div>
+          <div><dt>Next check · estimate</dt><dd>{data.next_check_at ? timestamp(data.next_check_at)
+            : data.state === "checking" ? "In progress" : "Not scheduled"}</dd></div>
+        </dl>
+        {data.last_error && <p className="error">Last check failed ({data.last_error.replaceAll("_", " ")}).</p>}
+        {data.state === "failed" && <p className="error">This source needs review before checks can restart.</p>}
+        <p className="repeat-note">{data.watch.alert_policy.rearm ? "Repeat alerts enabled" : "First match only per item"} · Times shown in {dates.resolvedOptions().timeZone}</p>
+        <div className="controls">
+          <button className="outline" disabled={busy || (paused && !data.source)}
+            onClick={() => update(paused ? "active" : "paused")}>
+            {paused ? <Play size={15}/> : <Pause size={15}/>}{paused ? "Resume" : "Pause"}</button>
+          <button className="outline" disabled={busy || !data.source} onClick={() => setEditing(true)}>
+            <Pencil size={15}/>Edit</button>
+          <button className="outline remove" disabled={busy} onClick={() => setConfirm(true)}>
+            <Trash2 size={15}/>Delete</button>
+        </div>
+        <section className="history">
+          <h3>Event history</h3>
+          <History rows={rows}/>
+          {(offset > 0 || rows.length > pageSize) && <div className="pagination">
+            <button disabled={busy || offset === 0} onClick={() => load(offset-pageSize)}>Newer</button>
+            <button disabled={busy || rows.length <= pageSize} onClick={() => load(offset+pageSize)}>Older</button>
+          </div>}
+        </section>
+      </>}
+      {editing && data.source && <CreateWatch existing={data.watch} sources={[data.source]}
+        accountId={accountId} signedOut={signedOut} close={() => setEditing(false)}
+        saved={watch => {
+          setEditing(false)
+          changed(watch)
+          setData(undefined)
+          void load()
+        }}/>}
+    </>}
+  </dialog>
+}

@@ -13,6 +13,7 @@ function options(source: Source) {
 }
 
 type Props = {
+  existing?: Watch
   accountId: string
   sources: Source[]
   close: () => void
@@ -20,7 +21,7 @@ type Props = {
   signedOut: (message: string) => void
 }
 
-function Review({ preview }: { preview: Preview }) {
+function Review({ preview, editing }: { preview: Preview; editing: boolean }) {
   const { source, condition, alert_policy } = preview
   return <div className="review">
     <p>The rule is valid. Previewing it doesn’t fetch the page or start monitoring.</p>
@@ -34,23 +35,25 @@ function Review({ preview }: { preview: Preview }) {
       <dt><Clock3 size={16}/>Check interval</dt>
       <dd>{interval(preview.interval_seconds)}</dd>
     </dl>
-    <p>The first check sets a baseline. {alert_policy.rearm
+    <p>{editing ? "Changing the rule resets comparisons and keeps past events." : "The first check sets a baseline."} {alert_policy.rearm
       ? "You’ll be alerted each time the rule matches a new change."
       : "You’ll be alerted only on the first match per item."}</p>
   </div>
 }
 
-export function CreateWatch({ accountId, sources, close, saved, signedOut }: Props) {
+export function CreateWatch({ accountId, sources, close, saved, signedOut, existing }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const available = sources.filter(s => options(s).length > 0)
-  const [sourceId, setSourceId] = useState(available[0]?.id)
+  const [sourceId, setSourceId] = useState(existing?.source_id ?? available[0]?.id)
   const source = available.find(s => s.id === sourceId)
-  const [kind, setKind] = useState(source ? options(source)[0][0] : "")
-  const [keyword, setKeyword] = useState("")
-  const [unit, setUnit] = useState<number>(60)
-  const [amount, setAmount] = useState(String(Math.max(5, Math.ceil((source?.minimum_interval_seconds ?? 0) / 60))))
-  const [rearm, setRearm] = useState(true)
+  const [kind, setKind] = useState(existing?.condition.kind ?? (source ? options(source)[0][0] : ""))
+  const [keyword, setKeyword] = useState(existing?.condition.keyword ?? "")
+  const initialUnit = existing ? units.find(([size]) => existing.interval_seconds % size === 0)![0] : 60
+  const [unit, setUnit] = useState<number>(initialUnit)
+  const [amount, setAmount] = useState(String(existing ? existing.interval_seconds / initialUnit :
+    Math.max(5, Math.ceil((source?.minimum_interval_seconds ?? 0) / 60))))
+  const [rearm, setRearm] = useState(existing?.alert_policy.rearm ?? true)
   const [preview, setPreview] = useState<Preview>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -95,13 +98,15 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut }: Pro
       if (preview) {
         const { source_id, condition, interval_seconds, alert_policy } = preview
         saving = true
-        saved(await api<Watch>("/watches", { source_id, condition, interval_seconds, alert_policy }))
+        const fields = { condition, interval_seconds, alert_policy }
+        saved(existing ? await api<Watch>("/watches/" + existing.id, fields, "PATCH")
+          : await api<Watch>("/watches", { source_id, ...fields }))
       } else {
         const draft: WatchDraft = {
           source_id: source.id,
           condition: kind === "keyword_appears" ? { kind, keyword: keyword.trim() } : { kind: "text_changed" },
           interval_seconds: Number(amount) * unit,
-          alert_policy: { rearm, alert_initial: false },
+          alert_policy: { rearm, alert_initial: existing?.alert_policy.alert_initial ?? false },
         }
         setPreview(await api<Preview>("/watches/preview", draft))
       }
@@ -122,7 +127,7 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut }: Pro
   return <dialog className="composer" ref={dialog} aria-labelledby="watch-title"
     onCancel={e => { e.preventDefault(); if (!busy) close() }}>
     <div className="heading">
-      <h2 id="watch-title" ref={title} tabIndex={-1}>{preview ? "Review watch" : "New watch"}</h2>
+      <h2 id="watch-title" ref={title} tabIndex={-1}>{preview ? "Review watch" : existing ? "Edit watch" : "New watch"}</h2>
       <button type="button" aria-label="Close" disabled={busy} onClick={close}><X size={20}/></button>
     </div>
     {!source ? <div className="empty">
@@ -131,9 +136,9 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut }: Pro
       <p>Only reviewed public sources can be monitored. Refresh the dashboard after a source is added.</p>
       <button onClick={close}>Back to dashboard</button>
     </div> : <form onSubmit={submit} onChange={() => setError("")}>
-      {preview ? <Review preview={preview}/> : <fieldset disabled={busy}>
+      {preview ? <Review preview={preview} editing={!!existing}/> : <fieldset disabled={busy}>
         <label htmlFor="watch-source">Source</label>
-        <select id="watch-source" value={source.id} onChange={e => selectSource(e.target.value)}>
+        <select id="watch-source" disabled={!!existing} value={source.id} onChange={e => selectSource(e.target.value)}>
           {available.map(s => <option key={s.id} value={s.id}>{s.canonical_url}</option>)}
         </select>
         <label htmlFor="watch-kind">Alert when</label>
@@ -165,7 +170,7 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut }: Pro
           else { setPreview(undefined); setError("") }
         }}>{uncertain ? "Close window" : preview ? "Edit rule" : "Cancel"}</button>
         {!uncertain && <button className="primary" type="submit" disabled={busy}>
-          {busy ? "Please wait…" : preview ? "Create watch" : "Preview rule"}
+          {busy ? "Please wait…" : preview ? existing ? "Save changes" : "Create watch" : "Preview rule"}
           {preview ? <Check size={17}/> : <ArrowRight size={17}/>}
         </button>}
       </div>

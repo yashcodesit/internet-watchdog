@@ -2,11 +2,11 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from app.models import Job, Source, Watch, WatchSource
+from app.models import HostLimit, Job, Source, Watch, WatchSource
 from app.persistence import process_check
-from app.schemas.observation import Item, Observation
+from app.schemas.observation import FailedCheck, Item, Observation
 
 pytestmark = pytest.mark.anyio
 HEADER = {"X-Watchdog-Request": "1"}
@@ -177,6 +177,7 @@ async def test_cross_account_access(client, draft):
     path = "/watches/" + created["id"]
     await sign_in(client, "other@example.org")
     assert (await client.get("/watches")).json() == []
+    assert (await client.get(path + "/details")).status_code == 404
     for method, body in [
         ("GET", None),
         ("PATCH", {"status": "paused"}),
@@ -191,6 +192,7 @@ async def test_cross_account_access(client, draft):
 
 
 async def test_session_required(client):
+    assert (await client.get(f"/watches/{uuid4()}/details")).status_code == 401
     for path in ("/sources", "/watches", "/watches/" + str(uuid4())):
         assert (await client.get(path)).status_code == 401
     for path in ("/watches/preview", "/watches"):
@@ -204,6 +206,62 @@ async def test_writes_require_csrf_header(client, draft):
     assert (await client.patch(path, json={"status": "paused"})).status_code == 403
     assert (await client.delete(path)).status_code == 403
     assert (await client.get(path)).json() == watch
+
+
+async def test_watch_specific_details(client, db, draft):
+    fast = await create(client, draft)
+    slow = await create(client, draft | {"interval_seconds": 750})
+    path = f"/watches/{slow['id']}"
+
+    async def details():
+        response = await client.get(path + "/details")
+        assert response.status_code == 200
+        assert "internal" not in response.text and "lease_token" not in response.text
+        return response.json()
+
+    initial = await details()
+    assert initial["last_check_at"] is None and initial["next_check_at"]
+    source = db.get(Source, UUID(draft["source_id"]))
+    now = db.scalar(select(func.clock_timestamp()))
+    context = dict(source_id=source.id, source_url=source.canonical_url, fetched_at=now)
+    process_check(
+        db, UUID(slow["id"]), Observation(**context, items=(Item(text="Pending"),))
+    )
+    job = db.get(Job, source.id)
+    job.last_started_at = now
+    job.next_run_at = now + timedelta(seconds=300)
+    db.commit()
+    status = await details()
+    assert datetime.fromisoformat(status["last_check_at"]) == now
+    assert datetime.fromisoformat(status["next_check_at"]) == now + timedelta(
+        seconds=900
+    )
+    assert (await client.get(f"/watches/{fast['id']}/details")).json()[
+        "last_check_at"
+    ] is None
+
+    context["fetched_at"] = now + timedelta(seconds=1)
+    process_check(db, UUID(slow["id"]), FailedCheck(**context, reason="fetch"))
+    job.next_run_at = job.retry_until = now + timedelta(seconds=600)
+    db.commit()
+    retry = await details()
+    assert retry["state"] == "retrying" and retry["last_error"] == "fetch"
+    assert datetime.fromisoformat(retry["next_check_at"]) == job.retry_until
+    cooldown = now + timedelta(hours=1)
+    db.add(HostLimit(hostname="campus.example", next_allowed_at=cooldown))
+    db.commit()
+    assert datetime.fromisoformat((await details())["next_check_at"]) == cooldown
+    job.status = "failed"
+    db.commit()
+    assert (await details())["state"] == "failed"
+    assert (await details())["next_check_at"] is None
+    source.enabled = False
+    db.commit()
+    unavailable = await details()
+    assert unavailable["state"] == "unavailable" and unavailable["source"] is None
+    await client.patch(path, headers=HEADER, json={"status": "paused"})
+    paused = await details()
+    assert paused["state"] == "paused" and paused["next_check_at"] is None
 
 
 async def test_owner_history_and_rule_reset(client, db, draft):
