@@ -89,6 +89,7 @@ async def test_watch_lifecycle(client, db, draft):
     created = await create(client, draft)
     path = "/watches/" + created["id"]
     assert created["status"] == "active"
+    assert db.scalar(select(Job.status)) == "pending"
     assert "user_id" not in created
     assert (await client.get("/watches")).json() == [created]
     assert (await client.get(path)).json() == created
@@ -102,6 +103,7 @@ async def test_watch_lifecycle(client, db, draft):
     assert response.status_code == 200
     updated = response.json()
     assert updated["status"] == "paused"
+    assert db.scalar(select(Job.status)) == "paused"
     assert updated["condition"] == changes["condition"]
     assert updated["interval_seconds"] == 600
     assert (await client.get(path)).json() == updated
@@ -111,10 +113,12 @@ async def test_watch_lifecycle(client, db, draft):
         json={"status": "active", "alert_policy": {"alert_initial": True}},
     )
     assert resumed.json()["status"] == "active"
+    assert db.scalar(select(Job.status)) == "pending"
     assert resumed.json()["alert_policy"] == {"alert_initial": True, "rearm": False}
     assert (await client.delete(path, headers=HEADER)).status_code == 204
     assert (await client.get(path)).status_code == 404
     assert db.scalar(select(WatchSource)) is None
+    assert db.scalar(select(Job.status)) == "paused"
     assert db.scalar(select(Source)) is not None
 
 

@@ -15,6 +15,7 @@ from app.evaluator.conditions import AlertPolicy, Condition
 from app.fetcher import FetchError, validate_url
 from app.models import EventRecord, Source, Watch, WatchSource, WatchState
 from app.monitor import Event
+from app.worker.scheduler import sync_schedule
 
 router = APIRouter(tags=["watches"])
 OwnedWatch = Annotated[Watch, Depends(owned_watch)]
@@ -159,6 +160,7 @@ def create_watch(draft: WatchDraft, user: CurrentUser, db: Database) -> WatchInf
     db.add(watch)
     db.flush()
     db.add(WatchSource(watch_id=watch.id, source_id=draft.source_id))
+    sync_schedule(db, draft.source_id)
     result = _info(watch, draft.source_id)
     db.commit()
     return result
@@ -229,6 +231,8 @@ def edit_watch(patch: WatchPatch, watch: OwnedWatch, db: Database) -> WatchInfo:
         watch.condition_json = condition
     watch.alert_policy = draft.alert_policy.model_dump()
     watch.status = patch.status or watch.status
+    if patch.interval_seconds is not None or patch.status is not None:
+        sync_schedule(db, source_id)
     result = _info(watch, source_id)
     db.commit()
     return result
@@ -236,5 +240,7 @@ def edit_watch(patch: WatchPatch, watch: OwnedWatch, db: Database) -> WatchInfo:
 
 @router.delete("/watches/{watch_id}", status_code=204)
 def delete_watch(watch: OwnedWatch, db: Database) -> None:
+    source_id = _source_id(db, watch)
     db.delete(watch)
+    sync_schedule(db, source_id)
     db.commit()

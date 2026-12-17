@@ -36,9 +36,9 @@ conditions are met.
 
 ## Project Status
 
-Stage 2D saves watches, observations, per-item baselines and events in
-PostgreSQL. The catalogue and HTTPS allowlist start empty. Scheduling is
-planned for Stage 3. Creating a watch alone does not run checks yet.
+Stage 3A schedules checks in PostgreSQL as watches change. The catalogue
+and HTTPS allowlist start empty. The scheduler can claim and recover jobs.
+The background process that fetches pages is still pending.
 
 ## Run the offline monitoring demo
 
@@ -216,6 +216,22 @@ development database. The offline demo above remains database-free.
 
 ```powershell
 backend\.venv\Scripts\python.exe -m pytest backend/tests/test_persistence.py -q
+```
+
+## Job scheduling
+
+Apply migration `0002` with the startup commands above. An active watch
+creates a pending job for its source. The first check is due immediately.
+Pausing or removing the last active watch pauses the job. Later checks
+respect the source's minimum interval.
+
+The [scheduler](backend/app/worker/scheduler.py) grants one worker a
+60-second lease. If it stops, another claim can recover the expired job
+once the minimum interval has elapsed. Tests use isolated PostgreSQL
+schemas and do not contact websites.
+
+```powershell
+backend\.venv\Scripts\python.exe -m pytest backend/tests/test_scheduler.py -q
 ```
 
 ## Verify the local setup

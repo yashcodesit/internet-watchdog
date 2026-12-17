@@ -104,11 +104,18 @@ class Job(Base):
         ForeignKey("sources.id", ondelete="CASCADE"), primary_key=True
     )
     next_run_at: Mapped[datetime]
+    last_started_at: Mapped[datetime | None]
+    lease_token: Mapped[UUID | None]
     lease_until: Mapped[datetime | None]
     attempts: Mapped[int] = mapped_column(server_default="0")
     status: Mapped[str] = mapped_column(server_default="pending")
     __table_args__ = (
         CheckConstraint("attempts >= 0", name="job_attempts"),
+        CheckConstraint(
+            "(status = 'running' AND lease_token IS NOT NULL AND lease_until IS NOT NULL AND last_started_at IS NOT NULL)"
+            " OR (status <> 'running' AND lease_token IS NULL AND lease_until IS NULL)",
+            name="job_lease",
+        ),
         CheckConstraint(
             "status IN ('pending','running','failed','paused')", name="job_status"
         ),
