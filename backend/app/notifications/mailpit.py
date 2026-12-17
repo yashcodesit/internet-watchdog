@@ -1,23 +1,18 @@
 """Send a fixture notification to the local Mailpit inbox only."""
 
-from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import make_msgid
 from smtplib import SMTP
 
 from app.monitor import Event
+from app.notifications.smtp import alert_message
 from app.notifications.templates import render
 
 
 def send_test(event: Event) -> str:
-    alert = render(event)
-    message = EmailMessage()
+    message = alert_message(
+        "preview@example.test", render(event), make_msgid(domain="example.test")
+    )
     message["From"] = "Internet Watchdog <watchdog@example.test>"
-    message["To"] = "preview@example.test"
-    message["Date"] = formatdate(usegmt=True)
-    message["Message-ID"] = make_msgid(domain="example.test")
-    message["Subject"] = alert.subject
-    message.set_content(alert.text)
-    message.add_alternative(alert.html, subtype="html")
     with SMTP("127.0.0.1", 1025, timeout=5) as smtp:
         smtp.send_message(message)
     return str(message["Message-ID"])

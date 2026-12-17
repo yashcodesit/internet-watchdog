@@ -329,3 +329,16 @@ and replace them on restart of the linking flow. Consume the code and
 enable the channel in one transaction. Commit challenges before provider
 I/O. After an interrupted Telegram exchange, request a new link.
 The API limits requests per account in memory for local development.
+
+## 020 — Reserve an outbox row before delivery
+
+Use the existing attempt counter to identify each claim. While sending,
+`next_attempt_at` is a three-minute lease. Claim with SKIP LOCKED, commit,
+then recheck ownership, verification and preferences before provider I/O.
+Only the current attempt can finish. Disabling a channel marks outstanding
+deliveries failed and prevents them from resurfacing on reactivation.
+
+Retry temporary failures with exponential backoff and jitter, respecting
+Telegram's retry delay. Stop after five attempts or a permanent rejection.
+Reuse an email Message-ID per outbox row. Delivery is at least once when
+recovered after provider acceptance, so duplicates are possible.

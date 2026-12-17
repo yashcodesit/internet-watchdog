@@ -6,7 +6,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 
 from app import channels
-from app.models import ChannelChallenge, NotificationChannel
+from app.models import ChannelChallenge, NotificationChannel, User
 from app.notifications import linking, smtp, telegram
 from app.security.passwords import AttemptLimiter
 
@@ -117,10 +117,16 @@ async def test_private_bot_link_requires_owner_and_both_proofs(
     client.cookies.clear()
     client.cookies.update(other)
     assert (await client.get("/channels")).json() == []
+    assert (
+        await client.patch(path, headers=HEADER, json={"enabled": False})
+    ).status_code == 404
     assert (await client.delete(path, headers=HEADER)).status_code == 404
     client.cookies.clear()
     client.cookies.update(owner)
     assert (await client.get("/channels")).json() == [channel]
+    for enabled in (False, True):
+        result = await client.patch(path, headers=HEADER, json={"enabled": enabled})
+        assert result.json()["enabled"] is enabled
     assert (await client.delete(path, headers=HEADER)).status_code == 204
     assert db.scalar(select(NotificationChannel)) is None
 
@@ -234,6 +240,22 @@ async def test_expired_code_cannot_create_channel(client, config, db, monkeypatc
     )
     assert response.status_code == 400
     assert db.scalar(select(NotificationChannel)) is None
+
+
+@pytest.mark.anyio
+async def test_cannot_enable_unverified_channel(client, db):
+    await sign_in(client)
+    channel = NotificationChannel(
+        user_id=db.scalar(select(User.id)),
+        channel_type="email",
+        destination="nobody@example.org",
+    )
+    db.add(channel)
+    db.flush()
+    response = await client.patch(
+        f"/channels/{channel.id}", headers=HEADER, json={"enabled": True}
+    )
+    assert response.status_code == 409
 
 
 def test_bot_transport_does_not_expose_token(config, monkeypatch):

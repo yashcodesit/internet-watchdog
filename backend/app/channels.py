@@ -5,12 +5,12 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
-from sqlalchemy import delete, select
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool
+from sqlalchemy import delete, select, update
 
 from app.auth import CurrentUser
 from app.database import Database, settings
-from app.models import ChannelChallenge, NotificationChannel
+from app.models import ChannelChallenge, NotificationChannel, NotificationOutbox
 from app.notifications import linking, smtp, telegram
 from app.security.passwords import AttemptLimiter
 
@@ -91,6 +91,42 @@ def verify(request: Confirmation, user: CurrentUser, db: Database) -> Channel:
     )
     if channel is None:
         raise HTTPException(400, "Invalid or expired verification code")
+    result = Channel.model_validate(channel)
+    db.commit()
+    return result
+
+
+class Preference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: StrictBool
+
+
+@router.patch("/{channel_id}")
+def set_preference(
+    channel_id: UUID, request: Preference, user: CurrentUser, db: Database
+) -> Channel:
+    channel = db.scalar(
+        select(NotificationChannel)
+        .where(
+            NotificationChannel.id == channel_id, NotificationChannel.user_id == user.id
+        )
+        .with_for_update()
+    )
+    if channel is None:
+        raise HTTPException(404, "Channel not found")
+    if request.enabled and channel.verified_at is None:
+        raise HTTPException(409, "Verify this channel before enabling it")
+    channel.enabled = request.enabled
+    if not request.enabled:
+        db.execute(
+            update(NotificationOutbox)
+            .where(
+                NotificationOutbox.user_id == user.id,
+                NotificationOutbox.channel_id == channel_id,
+                NotificationOutbox.status.in_(("pending", "sending")),
+            )
+            .values(status="failed")
+        )
     result = Channel.model_validate(channel)
     db.commit()
     return result

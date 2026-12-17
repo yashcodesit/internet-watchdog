@@ -209,7 +209,7 @@ outbox entries.
 
 - [x] **4A** Build a local Mailpit test sender and notification templates.
 - [x] **4B** Add verified Telegram linking and optional SMTP.
-- [ ] **4C** Deliver queued messages with retries, preferences and deduplication.
+- [x] **4C** Deliver queued messages with retries, preferences and deduplication.
 
 ### 4A verification
 
@@ -231,9 +231,22 @@ and SMTP transports. Tests cover private chats, account isolation, token
 replacement, expiry, replay, unlinking, TLS failures and missing settings.
 No live bot or external SMTP credentials were configured.
 
-### Next action — 4C
+### 4C verification
 
-Deliver queued alerts, respect channel preferences, retry temporary
-failures and verify deduplication and recipient isolation.
+The 13 delivery and channel tests and 128 offline tests passed. The
+opt-in Mailpit test verified a synthetic inbox by code and checked both
+versions of a queued alert. Provider failures and retries were simulated.
+The full backend regression suite and schema check remain to be rerun.
+
+## Stage 5 — Dashboard
+
+- [ ] **5A** Registration, login and responsive dashboard.
+- [ ] **5B** Create watches and preview rules.
+- [ ] **5C** Watch details, history, scheduling and controls.
+- [ ] **5D** Settings, notification linking and error handling.
+
+### Next action — 5A
+
+Connect registration, login and the dashboard to the authenticated API.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
