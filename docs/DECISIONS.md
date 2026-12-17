@@ -269,3 +269,19 @@ up to 25% jitter. Respect both the source minimum and any later server
 deadline. Stop after five attempts. Access denial and permanent fetch
 errors stop immediately. Failed jobs require operator review. Store
 only the failure code and deadlines. A successful check clears them.
+
+## 016 — Commit notifications with the worker result
+
+Adopted on 2026-12-17 for Stage 3C.
+
+Run one source check at a time per worker process. Commit the claim before
+HTTP. In a fresh transaction, lock still-active linked watches in ID order
+and recheck source approval, URL and adapter. This lets users pause or
+delete a watch during a fetch without interrupting other subscribers.
+
+For each new event, insert one pending outbox row per verified, enabled
+channel owned by the event's user. The event remains visible even with
+no channels. The unique event/channel pair prevents duplicate queue
+entries. Validate the lease at job completion so a lost lease rolls back
+the whole batch. A crash leaves an expiring claim for another worker.
+Delivery and rechecking channel eligibility before sending belong to Stage 4.

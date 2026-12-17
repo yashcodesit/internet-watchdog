@@ -11,6 +11,8 @@ from app.evaluator.conditions import AlertPolicy, Condition
 from app.evaluator.matching import Outcome
 from app.models import (
     EventRecord,
+    NotificationChannel,
+    NotificationOutbox,
     ObservationRecord,
     Source,
     Watch,
@@ -117,4 +119,24 @@ def process_check(db: Session, watch_id: UUID, check: CheckResult) -> Decision:
             )
         )
     db.flush()
+    if decision.events:
+        deliveries = (
+            select(EventRecord.user_id, EventRecord.id, NotificationChannel.id)
+            .join(
+                NotificationChannel, NotificationChannel.user_id == EventRecord.user_id
+            )
+            .where(
+                EventRecord.watch_id == watch.id,
+                EventRecord.dedupe_key.in_(
+                    [event.dedupe_key for event in decision.events]
+                ),
+                NotificationChannel.enabled,
+                NotificationChannel.verified_at.is_not(None),
+            )
+        )
+        db.execute(
+            insert(NotificationOutbox)
+            .from_select(["user_id", "event_id", "channel_id"], deliveries)
+            .on_conflict_do_nothing(index_elements=["event_id", "channel_id"])
+        )
     return decision

@@ -166,7 +166,7 @@ Alembic checks passed. No live source was contacted.
 
 - [x] **3A** Schedule jobs, claim work and recover expired leases.
 - [x] **3B** Share fetches, throttle requests by domain and retry failures.
-- [ ] **3C** Connect the worker to evaluation, events and the notification outbox.
+- [x] **3C** Connect the worker to evaluation, events and the notification outbox.
 - [ ] **3D** Verify unattended monitoring, recovery and duplicate suppression.
 
 ### 3A verification
@@ -186,9 +186,17 @@ Tests with mocked HTTP and local PostgreSQL covered two users sharing
 one observation, slower watch intervals, hostname cooldowns across
 connections, Retry-After, denial, retry exhaustion and recovery.
 
-### Next action — 3C
+### 3C verification
 
-Run the worker loop and commit watch evaluations, events, notification
-outbox entries and job completion together.
+All 179 backend tests passed. Ruff lint, formatting and Alembic checks passed.
+Worker tests use local PostgreSQL and simulated HTTP. They cover owner-only
+notification queues, replay, rollback on a lost lease, deletion and source
+revocation during a fetch, retry scheduling, polling and the single-poll CLI.
+
+### Next action — 3D
+
+Exercise pause/resume, stale results and duplicate jobs. Change a fixture
+with the dashboard closed, then restart the worker mid-job and verify
+recovery without duplicate events or notification entries.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
