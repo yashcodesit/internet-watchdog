@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { Activity, ArrowUpRight, Globe2, LogOut, PauseCircle, Radar, RefreshCw, Search } from "lucide-react"
+import { api, type Account, type Watch, type Source } from "./api"
+
+function rule(watch: Watch) {
+  const condition = watch.condition
+  if (condition.kind === "keyword_appears") return "Keyword “" + condition.keyword + "”"
+  if (condition.kind === "text_changed") return "Text changes"
+  return condition.kind.replaceAll("_", " ")
+}
+
+function interval(seconds: number) {
+  for (const [size, unit] of [[86400, "day"], [3600, "hour"], [60, "minute"], [1, "second"]] as const) {
+    if (seconds % size === 0) {
+      const count = seconds / size
+      return count === 1 ? "Every " + unit : "Every " + count + " " + unit + "s"
+    }
+  }
+}
+
+type Props = { account: Account; brand: ReactNode; signedOut: (reason?: string) => void }
+
+export function Dashboard({ account, brand, signedOut }: Props) {
+  const [data, setData] = useState<{ watches: Watch[]; sources: Source[] }>()
+  const [filter, setFilter] = useState("all")
+  const [query, setQuery] = useState("")
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const loading = useRef(false)
+
+  const refresh = useCallback(async () => {
+    if (loading.current) return
+    loading.current = true
+    setBusy(true)
+    setError("")
+    try {
+      const current = await api<Account>("/auth/me")
+      if (current.id !== account.id) {
+        signedOut("Account changed in another tab. Sign in again.")
+        return
+      }
+      const [watches, sources] = await Promise.all([api<Watch[]>("/watches"), api<Source[]>("/sources")])
+      setData({ watches, sources })
+    } catch (err) {
+      if (err instanceof Error && "status" in err && err.status === 401) signedOut("Session expired. Sign in again.")
+      else setError("Couldn’t update your watches. Try refreshing.")
+    } finally {
+      loading.current = false
+      setBusy(false)
+    }
+  }, [account.id, signedOut])
+
+  useEffect(() => {
+    void refresh()
+    window.addEventListener("focus", refresh)
+    return () => window.removeEventListener("focus", refresh)
+  }, [refresh])
+
+  async function logout() {
+    setLeaving(true)
+    try {
+      await api("/auth/logout", {})
+      signedOut()
+    } catch {
+      setError("Sign out failed. Please try again.")
+      setLeaving(false)
+    }
+  }
+
+  const watches = data?.watches ?? []
+  const sources = new Map(data?.sources.map(s => [s.id, s.canonical_url]))
+  const active = watches.filter(w => w.status === "active").length
+  const results = watches.filter(w => (filter === "all" || filter === w.status) &&
+    (rule(w) + " " + (sources.get(w.source_id) ?? "")).toLowerCase().includes(query.trim().toLowerCase()))
+
+  return <div className="dashboard">
+    <header><div className="wrap top">{brand}
+      <div className="account"><span title={account.email}>{account.email}</span>
+        <button className="outline" onClick={logout} disabled={leaving}><LogOut size={16}/>Sign out</button>
+      </div>
+    </div></header>
+    <main className="wrap overview">
+      <div className="heading"><h1>Watch overview</h1>
+        <button className="outline" disabled={busy} onClick={refresh}><RefreshCw size={16}/>{busy ? "Updating…" : "Refresh"}</button>
+      </div>
+      {error && <p role="alert" className="error">{error}</p>}
+      {!data && busy && <p role="status">Loading your watches…</p>}
+      {data && <>
+        <div className="stats">
+          {([["all", "All watches", Radar, watches.length], ["active", "Active", Activity, active],
+             ["paused", "Paused", PauseCircle, watches.length - active]] as const).map(([key,label,Icon,count]) =>
+            <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+              <Icon size={21}/><span>{label}</span><strong>{count}</strong>
+            </button>)}
+        </div>
+        <section className="panel">
+          <div className="toolbar"><h2>{filter === "all" ? "Your watches" : filter === "active" ? "Active watches" : "Paused watches"}</h2>
+            {watches.length > 0 && <div className="field"><Search size={18}/>
+              <input type="search" aria-label="Search watches" placeholder="Search watches" value={query} onChange={e => setQuery(e.target.value)}/>
+            </div>}
+          </div>
+          {results.length === 0 ? <div className="empty" role="status">
+            <Radar size={42}/>
+            <h3>{watches.length ? "No matching watches" : "No watches yet"}</h3>
+            {watches.length ? <button onClick={() => {setFilter("all"); setQuery("")}}>Clear filters</button>
+              : <p>When you add a watch, its source, rule and check interval will appear here.</p>}
+          </div> : <ul>{results.map(watch => {
+            const url = sources.get(watch.source_id)
+            return <li key={watch.id}>
+              <Globe2 aria-hidden size={22}/>
+              <div><h3>{rule(watch)}</h3>
+                {url ? <a href={url} target="_blank" rel="noreferrer">{url} <ArrowUpRight size={14}/></a> : <p>Source unavailable</p>}
+              </div>
+              <span>{interval(watch.interval_seconds)}</span><strong className={watch.status}>{watch.status}</strong>
+            </li>
+          })}</ul>}
+        </section>
+      </>}
+    </main>
+  </div>
+}

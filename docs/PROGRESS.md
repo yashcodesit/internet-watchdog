@@ -236,17 +236,25 @@ No live bot or external SMTP credentials were configured.
 The 13 delivery and channel tests and 128 offline tests passed. The
 opt-in Mailpit test verified a synthetic inbox by code and checked both
 versions of a queued alert. Provider failures and retries were simulated.
-The full backend regression suite and schema check remain to be rerun.
+The remaining 61 backend tests passed, bringing the total to 202 tests
+across the separate runs. Alembic reported no schema drift.
 
 ## Stage 5 — Dashboard
 
-- [ ] **5A** Registration, login and responsive dashboard.
+- [x] **5A** Registration, login and responsive dashboard.
 - [ ] **5B** Create watches and preview rules.
 - [ ] **5C** Watch details, history, scheduling and controls.
 - [ ] **5D** Settings, notification linking and error handling.
 
-### Next action — 5A
+### 5A verification
 
-Connect registration, login and the dashboard to the authenticated API.
+Chrome tests at 1440 and 390 pixels covered sign-in, registration, filtering,
+search, expired sessions and sign-out. A separate real API test used an
+isolated PostgreSQL schema and Vite to verify the HttpOnly cookie,
+session restoration, sign-out and subsequent sign-in.
+
+### Next action — 5B
+
+Build the create-watch form with source selection and rule preview.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

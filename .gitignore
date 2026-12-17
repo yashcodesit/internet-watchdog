@@ -233,6 +233,8 @@ coverage/
 secrets/
 sessions/
 playwright/.auth/
+frontend/test-results/
+frontend/playwright-report/
 storage_state.json
 session.json
 logs/

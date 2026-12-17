@@ -342,3 +342,15 @@ Retry temporary failures with exponential backoff and jitter, respecting
 Telegram's retry delay. Stop after five attempts or a permanent rejection.
 Reuse an email Message-ID per outbox row. Delivery is at least once when
 recovered after provider acceptance, so duplicates are possible.
+
+## 021 — Restore dashboard access from the server session
+
+The React app uses relative API paths through Vite and relies on the
+HttpOnly session cookie. Keep credentials out of browser storage. Complete
+registration and login as separate requests so the user can retry login
+if the account was created but automatic sign-in failed.
+
+Load the current user's watches and the reviewed catalogue together.
+Keep watches visible if a source disappears, with its URL hidden.
+Refresh on window focus or explicit request and clear the authenticated
+view on session expiry. Status counts and search use the same list.
