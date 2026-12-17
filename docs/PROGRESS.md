@@ -167,7 +167,7 @@ Alembic checks passed. No live source was contacted.
 - [x] **3A** Schedule jobs, claim work and recover expired leases.
 - [x] **3B** Share fetches, throttle requests by domain and retry failures.
 - [x] **3C** Connect the worker to evaluation, events and the notification outbox.
-- [ ] **3D** Verify unattended monitoring, recovery and duplicate suppression.
+- [x] **3D** Verify unattended monitoring, recovery and duplicate suppression.
 
 ### 3A verification
 
@@ -193,10 +193,27 @@ Worker tests use local PostgreSQL and simulated HTTP. They cover owner-only
 notification queues, replay, rollback on a lost lease, deletion and source
 revocation during a fetch, retry scheduling, polling and the single-poll CLI.
 
-### Next action — 3D
+### 3D verification
 
-Exercise pause/resume, stale results and duplicate jobs. Change a fixture
-with the dashboard closed, then restart the worker mid-job and verify
-recovery without duplicate events or notification entries.
+All 182 backend tests passed, including checks for competing workers and
+stale observations. Ruff lint, formatting and Alembic checks passed.
+
+With no dashboard or API running in the test, a worker subprocess detected
+a local HTML change. It exited after flushing the result and before commit.
+PostgreSQL rolled back the writes. After the test expired the lease, a new
+worker recovered the match. The paused subscriber received its match only
+after resume. A further unchanged poll produced no duplicate events or
+outbox entries.
+
+## Stage 4 — Notifications
+
+- [ ] **4A** Build a local Mailpit test sender and notification templates.
+- [ ] **4B** Add verified Telegram linking and optional SMTP.
+- [ ] **4C** Deliver queued messages with retries, preferences and deduplication.
+
+### Next action — 4A
+
+Render a test alert with the source, evidence and observation time.
+Verify it in a local inbox without sending external email.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

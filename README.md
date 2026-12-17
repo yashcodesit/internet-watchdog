@@ -36,7 +36,7 @@ conditions are met.
 
 ## Project Status
 
-Stage 3C runs scheduled checks in a separate Python process. It shares
+Stage 3 is complete. A separate Python process runs scheduled checks. It shares
 public source checks across due watches, records matches and queues
 notifications for verified, enabled channels. The catalogue starts empty.
 Notification delivery is planned for Stage 4.
@@ -254,6 +254,21 @@ An empty catalogue leaves the worker idle.
 
 Each match appears in event history even if the owner has no eligible
 channels. Outbox entries stay pending until a sender processes them.
+
+### Verify unattended monitoring and crash recovery
+
+From the repository root, with PostgreSQL running, run the worker tests.
+They need no dashboard, API server or live website.
+
+```powershell
+backend\.venv\Scripts\python.exe -m pytest backend/tests/test_worker.py backend/tests/test_worker_recovery.py -q
+```
+
+The recovery test changes a temporary HTML file while the worker polls.
+It deliberately exits the first worker before commit, expires the lease
+in an isolated schema and starts a replacement. The test checks that a
+paused watch waits for resume and each watch gets exactly one event and
+one pending notification, even after another poll of the unchanged file.
 
 ## Verify the local setup
 

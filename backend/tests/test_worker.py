@@ -172,6 +172,41 @@ def test_revoke_source_during_fetch(isolated, watches, ready):
         assert count(db, EventRecord) == count(db, NotificationOutbox) == 0
 
 
+def test_late_fetch_cannot_replace_newer_watch_state(isolated, watches, ready):
+    def newer_result(*args, **kwargs):
+        with Session(isolated) as db, db.begin():
+            check = Observation(
+                source_id=watches[0],
+                source_url=URL,
+                fetched_at=db.scalar(select(func.clock_timestamp())),
+                items=(Item(text="Still closed", link=URL),),
+            )
+            for watch_id in watches[1:]:
+                process_check(db, watch_id, check)
+        return Document(URL, b"<p>Open now</p>")
+
+    ready.side_effect = newer_result
+    assert asyncio.run(runner.run_once(isolated))
+    with Session(isolated) as db:
+        assert count(db, ObservationRecord) == 2
+        for state in db.scalars(select(WatchState)):
+            assert state.baseline["items"][0]["item"]["text"] == "Still closed"
+        assert count(db, EventRecord) == count(db, NotificationOutbox) == 0
+
+
+def test_competing_poll_cannot_fetch_running_job(isolated, ready):
+    async def check_competitor(*args, **kwargs):
+        assert not await runner.run_once(isolated)
+        return Document(URL, b"<p>Open now</p>")
+
+    ready.side_effect = check_competitor
+    assert asyncio.run(runner.run_once(isolated))
+    ready.assert_awaited_once()
+    with Session(isolated) as db:
+        assert count(db, EventRecord) == 2
+        assert count(db, NotificationOutbox) == 3
+
+
 def test_loop_polls_again_after_idle_or_database_error(monkeypatch):
     poll = AsyncMock(
         side_effect=[RuntimeError("offline"), False, True, asyncio.CancelledError()]

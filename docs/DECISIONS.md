@@ -285,3 +285,15 @@ no channels. The unique event/channel pair prevents duplicate queue
 entries. Validate the lease at job completion so a lost lease rolls back
 the whole batch. A crash leaves an expiring claim for another worker.
 Delivery and rechecking channel eligibility before sending belong to Stage 4.
+
+## 017 — Test recovery across a process boundary
+
+Adopted on 2026-12-17 for Stage 3D.
+
+Start the worker CLI in a subprocess with a temporary PostgreSQL schema.
+Replace HTTP with a local file reader in the test process only. Exit
+abruptly after flushing the result transaction and before commit so
+PostgreSQL handles rollback on disconnect. Verify that another claim
+cannot take a live lease, then expire the test lease explicitly to avoid
+a minute-long wait. Keep the normal polling loop and hostname cooldown.
+The replacement process must rebuild the result from committed state.
