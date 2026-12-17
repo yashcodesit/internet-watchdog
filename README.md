@@ -36,6 +36,8 @@ conditions are met.
 
 ## Project Status
 
+Stage 5A includes registration, sign-in and a responsive dashboard.
+Search your watches by rule or URL, or filter them by status.
 The monitoring worker shares public checks across watches. A separate
 delivery process sends queued alerts to enabled, verified destinations.
 The source catalogue starts empty.
@@ -122,9 +124,16 @@ Start the frontend in a second terminal from the same repository root.
 npm.cmd --prefix frontend run dev
 ```
 
-Open [the local app](http://127.0.0.1:5173) and look for the API version.
+Open [the local app](http://127.0.0.1:5173). Select **Create account**
+and enter your email and a password of 15–256 characters. Registration
+signs you in. Returning users can sign in with the same credentials.
+The dashboard restores your session on reload. Use **Refresh** to load
+recent updates or **Sign out** to end the session.
+
+New accounts start with an empty watch list. Use the watch API below
+until the creation form lands in Stage 5B.
 Vite forwards `/api/` to FastAPI at [127.0.0.1:8000](http://127.0.0.1:8000/docs).
-The page checks the API only. PostgreSQL listens on loopback port 5433 by
+PostgreSQL listens on loopback port 5433 by
 default. Change `POSTGRES_PORT` in `.env` if that port is busy.
 
 Press Ctrl+C in each terminal to stop the development servers. Run
@@ -148,7 +157,6 @@ and `password` fields.
 
 Use the same host throughout. Browser clients on the Vite server can use
 `/api/auth/...` through its proxy. Only loopback development supports HTTP.
-The login screen is planned for Stage 5.
 
 ## Manage watches
 
@@ -378,6 +386,14 @@ npm.cmd --prefix frontend test
 
 The frontend test starts its own temporary Vite server. It loads the page
 and checks both API metadata and database readiness through the proxy.
+
+With Google Chrome installed, run `npm.cmd --prefix frontend run test:ui`
+after the production build. These Playwright tests use simulated accounts
+and watches at desktop and phone widths. For a real session check, stop
+the API and frontend first, leave PostgreSQL running and run
+`backend\.venv\Scripts\python.exe -m pytest backend/tests/dashboard_live.py -q`.
+This starts temporary servers on ports 8000 and 5173, creates a test
+account in an isolated schema and checks login, reload and logout.
 
 - [Liveness](http://127.0.0.1:8000/health/live) returns HTTP 200 while
   FastAPI is responding, even if the database goes offline.

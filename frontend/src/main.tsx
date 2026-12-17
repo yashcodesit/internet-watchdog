@@ -1,35 +1,103 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { createRoot } from "react-dom/client"
+import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, Radar } from "lucide-react"
+import "@fontsource-variable/manrope/index.css"
+import { api, ApiError, type Account } from "./api"
+import { Dashboard } from "./Dashboard"
 import "./style.css"
 
-function App() {
-  const [status, setStatus] = useState("Connecting to the local API…")
+function Brand() {
+  return <div className="brand"><Radar size={32} aria-hidden />Internet Watchdog</div>
+}
 
-  useEffect(() => {
-    fetch("/api/")
-      .then(response => {
-        if (!response.ok) throw new Error()
-        return response.json()
-      })
-      .then(api => setStatus(`${api.name} API v${api.version} connected`))
-      .catch(() => setStatus("Start the API on port 8000, then refresh this page."))
+function Access({ onLogin, notice }: { onLogin: (user: Account) => void; notice: string }) {
+  const [register, setRegister] = useState(false)
+  const [visible, setVisible] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(notice)
+  const [email, setEmail] = useState("")
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy) return
+    const fields = new FormData(e.currentTarget)
+    const credentials = { email: email.trim(), password: fields.get("password") }
+    setBusy(true)
+    setError("")
+    let created = false
+    try {
+      if (register) {
+        await api("/auth/register", credentials)
+        created = true
+      }
+      onLogin(await api<Account>("/auth/login", credentials))
+    } catch (err) {
+      if (created) setRegister(false)
+      setError((created ? "Account created. Sign in to continue. " : "") +
+        (err instanceof ApiError ? err.message : "Please try again."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <main className="access">
+    <section className="coast">
+      <Brand />
+      <div className="intro">
+        <h1>Keep watch.<br /><span>Stay ahead.</span></h1>
+        <p>Track the pages that matter to you and get notified when something changes.</p>
+      </div>
+    </section>
+    <section className="form-area">
+      <form onSubmit={submit}>
+        <h2>{register ? "Create your account" : "Welcome back"}</h2>
+        <p>{register ? "Start monitoring the web in one place." : "Sign in to manage your watches."}</p>
+        <label htmlFor="email">Email address</label>
+        <div className="field"><Mail aria-hidden size={19}/>
+          <input id="email" type="email" autoComplete="username" placeholder="you@example.com"
+            value={email} onChange={e => setEmail(e.target.value)} required disabled={busy}/>
+        </div>
+        <label htmlFor="password">Password</label>
+        <div className="field"><LockKeyhole aria-hidden size={19}/>
+          <input key={String(register)} id="password" name="password" type={visible ? "text" : "password"}
+            minLength={15} maxLength={256} required placeholder={register ? "At least 15 characters" : "Enter your password"}
+            autoComplete={register ? "new-password" : "current-password"} disabled={busy}/>
+          <button type="button" className="eye" onClick={() => setVisible(!visible)}
+            aria-label={visible ? "Hide password" : "Show password"}>
+            {visible ? <EyeOff size={19}/> : <Eye size={19}/>}
+          </button>
+        </div>
+        {register && <small>Use 15 to 256 characters.</small>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary" disabled={busy} type="submit">
+          {busy ? "Please wait…" : register ? "Create account" : "Sign in"} <ArrowRight size={19}/>
+        </button>
+        <div className="switch">{register ? "Already have an account?" : "New to Internet Watchdog?"}{" "}
+          <button type="button" disabled={busy} onClick={() => {
+            setRegister(!register); setError(""); setVisible(false)
+          }}>{register ? "Sign in" : "Create account"}</button>
+        </div>
+      </form>
+    </section>
+  </main>
+}
+
+function App() {
+  const [user, setUser] = useState<Account | null>()
+  const [notice, setNotice] = useState("")
+  const signedOut = useCallback((message = "") => {
+    setUser(null)
+    setNotice(message)
   }, [])
 
-  return (
-    <main className="grid min-h-screen place-items-center bg-slate-950 px-6 text-slate-50">
-      <section className="w-full max-w-xl">
-        <svg aria-hidden="true" viewBox="0 0 64 64" className="mb-8 size-16 text-teal-300" fill="none" stroke="currentColor" strokeWidth="3">
-          <circle cx="32" cy="32" r="29" />
-          <circle cx="32" cy="32" r="17" />
-          <path d="M32 32 52 11" />
-          <circle cx="21" cy="40" r="4" fill="currentColor" />
-        </svg>
-        <h1 className="text-5xl font-semibold tracking-tight">Internet Watchdog</h1>
-        <p className="mt-4 text-xl text-slate-300">Stop searching. Let the internet come to you.</p>
-        <p role="status" className="mt-10 border-t border-slate-800 pt-5 font-mono text-sm text-teal-300">{status}</p>
-      </section>
-    </main>
-  )
+  useEffect(() => {
+    api<Account>("/auth/me").then(setUser).catch(err =>
+      signedOut(err.status === 401 ? "" : err.message))
+  }, [signedOut])
+
+  if (user === undefined) return <main className="loading" role="status">Checking your session…</main>
+  if (!user) return <Access onLogin={setUser} notice={notice}/>
+  return <Dashboard account={user} brand={<Brand/>} signedOut={signedOut}/>
 }
 
 createRoot(document.getElementById("root")!).render(<App />)
