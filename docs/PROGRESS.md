@@ -244,7 +244,7 @@ across the separate runs. Alembic reported no schema drift.
 - [x] **5A** Registration, login and responsive dashboard.
 - [x] **5B** Create watches and preview rules.
 - [x] **5C** Watch details, history, scheduling and controls.
-- [ ] **5D** Settings, notification linking and error handling.
+- [x] **5D** Settings, notification linking and error handling.
 
 ### 5A verification
 
@@ -270,9 +270,25 @@ historical evidence, unavailable sources and deletion confirmation.
 The real API test paused and resumed a watch, then edited and deleted
 a second watch without removing the first watch or its shared job.
 
-### Next action — 5D
+### 5D verification
 
-Add dashboard settings for linking, verifying and managing notification
-channels. Check the full workflow without terminal interaction.
+All 12 desktop and mobile browser tests, 21 focused backend tests and
+both live dashboard tests passed. A temporary user verified email through
+the dashboard, created a watch and received an alert in local Mailpit
+with Telegram disabled. The browser also exercised pause, resume, editing
+and deletion. Telegram linking used simulated responses. No external
+provider credentials were used. Frontend lint, build and Ruff passed.
+
+## Stage 6 — Exam, admission and government notice monitoring
+
+- [ ] **6A** Review candidate sources and record access policies.
+- [ ] **6B** Add supported adapters and distinguish announcements from speculation.
+- [ ] **6C** Add exam, year, session and admission filters.
+- [ ] **6D** Verify historical fixtures, layout changes and unrelated notices.
+
+### Next action — 6A
+
+Review official candidate sources and create the source registry with
+documented access policies.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

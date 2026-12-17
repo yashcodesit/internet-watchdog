@@ -36,7 +36,8 @@ conditions are met.
 
 ## Project Status
 
-Stage 5C includes registration, sign-in and a responsive dashboard.
+Stage 5D includes registration, sign-in and a responsive dashboard.
+Email is the primary alert channel. Telegram is optional.
 Create, preview and manage watches, filter by status and inspect past matches.
 The monitoring worker shares public checks across watches. A separate
 delivery process sends queued alerts to enabled, verified destinations.
@@ -340,13 +341,32 @@ temporary. To run the template and sender tests without Docker, use
 
 ## Link a notification channel
 
-Apply migration `0004` and sign in through the [API docs](http://127.0.0.1:8000/docs).
-Both providers are optional. Set only the relevant variables from
+Open **Settings** in the dashboard header or **Manage alerts** after
+creating a watch. Under **Email**, select **Send verification code**.
+Check the inbox for your account address, paste the code within ten
+minutes and select **Verify email**. Resending replaces the previous code.
+
+Email works on its own. To receive a second copy in Telegram, expand
+**Telegram**, select **Connect Telegram**, open the bot and press Start.
+Paste the private chat code in Settings and select **Verify Telegram**.
+Each verified destination has an independent switch. Disconnecting a
+destination removes its queued notifications. Neither action affects
+other destinations or the dashboard's event history.
+
+### Email setup for operators
+
+Apply migration `0004`. Set only the relevant variables from
 `.env.example` in the ignored `.env` file and restart the API after changes.
 Keep all tokens, links and verification codes private. The API returns
 503 for a provider without configuration.
 
-### Telegram
+Set `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_FROM`, `SMTP_USERNAME`
+and `SMTP_PASSWORD` for a provider supporting authenticated STARTTLS.
+The API requires a trusted TLS certificate before sending credentials.
+Email verification uses the signed-in account's registered address.
+The Mailpit preview command remains independent of these settings.
+
+### Optional Telegram setup
 
 Use a dedicated bot created through [BotFather](https://t.me/BotFather).
 Set `TELEGRAM_BOT_USERNAME` without the @ and `TELEGRAM_BOT_TOKEN`.
@@ -362,24 +382,16 @@ The poller checks the bot identity at startup. Keep it running during
 linking. The [Telegram start link](https://core.telegram.org/bots/features#deep-linking)
 opens a private chat and passes the one-time token to the bot.
 
-### Optional email
-
-Set `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_FROM`, `SMTP_USERNAME`
-and `SMTP_PASSWORD` for a provider supporting authenticated STARTTLS.
-The API requires a trusted TLS certificate before sending credentials.
-Email verification uses the signed-in account's registered address.
-The Mailpit preview command remains independent of these settings.
-
-### Verify and manage links
+### Verify and manage links through the API
 
 Use the same signed-in session and send `X-Watchdog-Request: 1` on writes.
 
-1. Send `{"channel_type":"telegram"}` or `{"channel_type":"email"}` to
+1. Send `{"channel_type":"email"}` or `{"channel_type":"telegram"}` to
    `POST /channels`. For Telegram, open the returned `start_url` and press
    Start. For email, check your inbox. These actions send a verification code.
 2. Within ten minutes of the initial request, submit
-   `{"channel_type":"telegram","code":"PASTE_CODE_HERE"}` to
-   `POST /channels/verify`, using `email` for the email flow.
+   `{"channel_type":"email","code":"PASTE_CODE_HERE"}` to
+   `POST /channels/verify`, using `telegram` for the Telegram flow.
    If a code fails to arrive, request a fresh link. It replaces the old one.
 3. Use `GET /channels` to see your verified destinations. Use
    `DELETE /channels/{channel_id}` to unlink a destination. This also
@@ -429,10 +441,15 @@ With Google Chrome installed, run `npm.cmd --prefix frontend run test:ui`
 after the production build. These Playwright tests use simulated accounts
 and watches at desktop and phone widths. For a real session check, stop
 the API and frontend first, leave PostgreSQL running and run
-`backend\.venv\Scripts\python.exe -m pytest backend/tests/dashboard_live.py -q`.
+`backend\.venv\Scripts\python.exe -m pytest backend/tests/dashboard_live.py::test_browser_with_isolated_api -q`.
 This starts temporary servers on ports 8000 and 5173, creates a test
 account and source in an isolated schema, and checks login, preview,
 watch creation, persistence across reload and logout.
+
+For the full email-only test, also start `docker compose up -d --wait mailpit`
+and run `backend\.venv\Scripts\python.exe -m pytest backend/tests/dashboard_live.py::test_browser_email_only -q`.
+This captures the verification code and a worker-generated alert in
+local Mailpit using a temporary source. Telegram is disabled for this test.
 
 - [Liveness](http://127.0.0.1:8000/health/live) returns HTTP 200 while
   FastAPI is responding, even if the database goes offline.

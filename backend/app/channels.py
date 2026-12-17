@@ -48,6 +48,15 @@ def channels(user: CurrentUser, db: Database) -> list[Channel]:
     ]
 
 
+@router.get("/availability")
+def availability(user: CurrentUser) -> dict[str, bool]:
+    """Report configured transports without exposing provider settings."""
+    return {
+        "email": smtp.configured(settings),
+        "telegram": telegram.configured(settings),
+    }
+
+
 @router.post("", status_code=202)
 def start_link(request: LinkRequest, user: CurrentUser, db: Database):
     kind = request.channel_type

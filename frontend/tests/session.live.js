@@ -1,8 +1,21 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { randomUUID } from "node:crypto"
+import { env } from "node:process"
+import { setTimeout as wait } from "node:timers/promises"
 import { chromium } from "@playwright/test"
 import { createServer } from "vite"
+
+async function inboxMessage(email, subject) {
+  const base = "http://127.0.0.1:8025/api/v1/"
+  for (let i = 0; i < 80; i++) {
+    const {messages} = await (await globalThis.fetch(base + "messages")).json()
+    const row = messages.find(m => m.To[0]?.Address === email && m.Subject.includes(subject))
+    if (row) return (await globalThis.fetch(base + "message/" + row.ID)).json()
+    await wait(250)
+  }
+  throw new Error("Expected local email did not arrive")
+}
 
 // Only launched by backend/tests/dashboard_live.py with a disposable schema.
 test("register, restore the session and log out through the actual API", async t => {
@@ -25,6 +38,15 @@ test("register, restore the session and log out through the actual API", async t
   await fill()
   await button("Create account").click()
   await page.getByText("No watches yet").waitFor()
+  if (env.WATCHDOG_TEST_MAILPIT === "1") {
+    await button("Notification settings").click()
+    await button("Send verification code").click()
+    const verification = await inboxMessage(email, "Verify your Internet Watchdog email")
+    await page.getByLabel("Verification code").fill(verification.Text.trim().split("\n").at(-1))
+    await button("Verify email").click()
+    await page.getByText("Email alerts enabled.").waitFor()
+    await button("Close settings").click()
+  }
   assert.ok((await page.context().cookies()).some(cookie => cookie.name === "watchdog_dev" && cookie.httpOnly))
   await button("New watch").click()
   await page.getByLabel("Keyword or phrase").fill("  Results declared  ")
@@ -35,6 +57,12 @@ test("register, restore the session and log out through the actual API", async t
   await button("Create watch").click()
   await page.getByText("Watch created.", { exact: false }).waitFor()
   await page.getByRole("listitem").getByText("Every 15 minutes").waitFor()
+  if (env.WATCHDOG_TEST_MAILPIT === "1") {
+    const alert = await inboxMessage(email, "Found")
+    assert.match(alert.Text, /Results declared today/)
+    assert.ok(alert.Text.includes("https://campus.example/notices"))
+    assert.match(alert.Text, /UTC/)
+  }
   await page.reload()
   await page.getByText(email).waitFor()
   await page.getByText("Keyword “Results declared”").waitFor()

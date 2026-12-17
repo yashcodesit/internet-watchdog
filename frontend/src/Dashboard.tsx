@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { Activity, ArrowUpRight, CheckCircle2, ChevronRight, Globe2, LogOut, PauseCircle, Plus, Radar, RefreshCw, Search } from "lucide-react"
+import { Activity, ArrowUpRight, CheckCircle2, ChevronRight, Globe2, LogOut, PauseCircle, Plus, Radar, RefreshCw, Search, Settings } from "lucide-react"
 import { api, rule, type Account, type Watch, type Source } from "./api"
 import { CreateWatch } from "./CreateWatch"
 import { interval } from "./interval"
 import { WatchPanel } from "./WatchPanel"
+import { NotificationSettings } from "./NotificationSettings"
 
 type Props = { account: Account; brand: ReactNode; signedOut: (reason?: string) => void }
 
@@ -15,6 +16,7 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   const [busy, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [selected, setSelected] = useState<string>()
   const [created, setCreated] = useState(false)
   const loading = useRef(false)
@@ -46,10 +48,10 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   }, [refresh])
 
   useEffect(() => {
-    if (creating || selected) return
+    if (creating || selected || settingsOpen) return
     window.addEventListener("focus", refresh)
     return () => window.removeEventListener("focus", refresh)
-  }, [refresh, creating, selected])
+  }, [refresh, creating, selected, settingsOpen])
 
   function addWatch(watch: Watch) {
     setData(current => current && { ...current, watches: [watch, ...current.watches] })
@@ -80,9 +82,12 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   return <div className="dashboard">
     <header><div className="wrap top">{brand}
       <div className="account"><span title={account.email}>{account.email}</span>
+        <button className="outline settings-link" aria-label="Notification settings" title="Notification settings"
+          onClick={() => setSettingsOpen(true)} disabled={leaving}><Settings size={17}/><span>Settings</span></button>
         <button className="outline" onClick={logout} disabled={leaving}><LogOut size={16}/>Sign out</button>
       </div>
     </div></header>
+    {settingsOpen && <NotificationSettings account={account} signedOut={signedOut} close={() => setSettingsOpen(false)}/>}
     <main className="wrap overview">
       <div className="heading"><h1>Watch overview</h1>
         <div className="actions">
@@ -104,7 +109,8 @@ export function Dashboard({ account, brand, signedOut }: Props) {
           setData(current => current && {...current, watches: current.watches.filter(w => w.id !== selected)})
           setSelected(undefined)
         }}/>}
-      {created && <p role="status" className="success"><CheckCircle2 size={18}/>Watch created. The first check will establish a baseline.</p>}
+      {created && <div role="status" className="success"><CheckCircle2 size={18}/><div>Watch created. The first check will establish a baseline.{" "}
+        <button className="manage-alerts" onClick={() => setSettingsOpen(true)}>Manage alerts</button></div></div>}
       {error && <p role="alert" className="error">{error}</p>}
       {!data && busy && <p role="status">Loading your watches…</p>}
       {data && <>
