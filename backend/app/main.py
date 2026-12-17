@@ -1,9 +1,27 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
+from .auth import router as auth_router
 from .database import engine
 
 app = FastAPI(title="Internet Watchdog", version="0.1.0")
+app.include_router(auth_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # FastAPI's standard validation payload may echo a rejected password.
+    if request.url.path.startswith("/auth/"):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "detail": "Provide a valid email and a password of 15 to 256 characters"
+            },
+        )
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.get("/")

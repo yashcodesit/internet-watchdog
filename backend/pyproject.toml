@@ -14,6 +14,8 @@ dependencies = [
     "lxml>=6,<7",
     "feedparser>=6,<7",
     "alembic>=1.16,<2",
+    "argon2-cffi>=25.1,<26",
+    "email-validator>=2.2,<3",
 ]
 
 [dependency-groups]

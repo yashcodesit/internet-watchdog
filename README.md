@@ -36,7 +36,7 @@ conditions are met.
 
 ## Project Status
 
-Stage 2A adds the PostgreSQL schema and Alembic migrations. The monitoring
+Stage 2B adds account registration and PostgreSQL-backed sessions. The monitoring
 engine still keeps its state in memory until Stage 2D connects it to the
 database. The HTTPS allowlist starts empty.
 
@@ -71,7 +71,7 @@ With backend dependencies installed, run the monitoring engine tests
 offline from the repository root.
 
 ```powershell
-backend\.venv\Scripts\python.exe -m pytest backend/tests --ignore=backend/tests/test_health.py --ignore=backend/tests/test_database.py -q
+backend\.venv\Scripts\python.exe -m pytest backend/tests --ignore=backend/tests/test_health.py --ignore=backend/tests/test_database.py --ignore=backend/tests/test_auth.py -q
 ```
 
 For example, this [condition](backend/app/evaluator/conditions.py) matches
@@ -129,6 +129,26 @@ default. Change `POSTGRES_PORT` in `.env` if that port is busy.
 
 Press Ctrl+C in each terminal to stop the development servers. Run
 `docker compose stop db` to stop PostgreSQL and keep its data.
+
+## Try the account API
+
+After starting the database and API, open [FastAPI docs](http://127.0.0.1:8000/docs)
+in one browser tab. Use **Try it out** and set the `X-Watchdog-Request`
+header to `1` on every POST. Use a test account and a unique password
+of 15–256 characters. Registration and login accept JSON with `email`
+and `password` fields.
+
+| Request | Expected result |
+| --- | --- |
+| `POST /auth/register` | 201 with the new account ID and email |
+| `POST /auth/login` | 200 and a seven-day session cookie |
+| `GET /auth/me` | 200 with the signed-in account |
+| `POST /auth/logout` | 204 and removal of the current session |
+| `GET /auth/me` again | 401 after logout |
+
+Use the same host throughout. Browser clients on the Vite server can use
+`/api/auth/...` through its proxy. Only loopback development supports HTTP.
+The login screen is planned for Stage 5.
 
 ## Verify the local setup
 

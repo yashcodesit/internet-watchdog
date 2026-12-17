@@ -124,7 +124,7 @@ No reviewed live source was available. The allowlist remains empty.
 ## Stage 2 — Persistence and watch API
 
 - [x] **2A** Define SQLAlchemy models and Alembic migrations for PostgreSQL.
-- [ ] **2B** Implement registration, login, logout and ownership checks.
+- [x] **2B** Implement registration, login, logout and ownership checks.
 - [ ] **2C** Add watch management, previews and the source catalogue.
 - [ ] **2D** Persist observations, watch state and events across restarts.
 
@@ -137,9 +137,18 @@ rejected duplicate events, mismatched sources and cross-user deliveries.
 All 127 backend tests and Ruff passed. CI now runs migrations and checks
 for schema drift. The monitor still stores its baseline in memory.
 
-### Next action — 2B
+### 2B verification
 
-Implement account registration, session creation and logout. Test that
-one account cannot access another account's data.
+All 141 backend tests passed, including 14 account API cases in isolated
+PostgreSQL schemas. They covered credential validation, session rotation,
+expiry, logout, independent devices, request origin and header checks,
+throttling and owner-only watch lookup through a test endpoint. Ruff,
+locked dependency sync and Alembic's schema check passed.
+
+### Next action — 2C
+
+Build owner-scoped watch management, previews and the source catalogue.
+Reuse the authentication dependencies and validate watch conditions and
+source permissions before activation.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
