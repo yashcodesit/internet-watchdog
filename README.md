@@ -36,10 +36,9 @@ conditions are met.
 
 ## Project Status
 
-Stage 4B adds verified Telegram and email linking alongside local Mailpit previews.
-The worker shares public source checks, records matches and queues alerts
-for verified, enabled channels. The catalogue starts empty. Automatic
-delivery from the queue is planned for 4C.
+The monitoring worker shares public checks across watches. A separate
+delivery process sends queued alerts to enabled, verified destinations.
+The source catalogue starts empty.
 
 ## Run the offline monitoring demo
 
@@ -340,8 +339,28 @@ Use the same signed-in session and send `X-Watchdog-Request: 1` on writes.
    `DELETE /channels/{channel_id}` to unlink a destination. This also
    removes its outbox rows and cancels any outstanding link of that type.
 
-The worker queues future matches for verified, enabled channels. Automatic
-delivery of queued alerts is planned for 4C.
+Send `{"enabled":false}` to `PATCH /channels/{channel_id}` to stop alerts.
+This cancels queued deliveries. A provider request already in progress
+may still arrive. Use `true` to resume future alerts.
+
+## Deliver queued alerts
+
+Configure at least one provider and run this separate process from the
+repository root. It can send real messages to verified destinations.
+
+```powershell
+Push-Location backend
+try { .\.venv\Scripts\python.exe -m app.notifications.delivery } finally { Pop-Location }
+```
+
+Use `--once` for a single poll. Missing providers leave their alerts queued.
+Temporary failures retry up to five total attempts. A provider may accept
+a message just before a crash, so a recovery attempt can deliver it twice.
+
+To test locally, start Mailpit and PostgreSQL and run
+`backend\.venv\Scripts\python.exe -m pytest backend/tests/mailpit_delivery.py -q`.
+This opt-in test uses an isolated schema, reads the verification code from
+Mailpit, then checks the queued alert in the same local inbox.
 
 ## Verify the local setup
 

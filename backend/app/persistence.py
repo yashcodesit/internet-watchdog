@@ -133,6 +133,7 @@ def process_check(db: Session, watch_id: UUID, check: CheckResult) -> Decision:
                 NotificationChannel.enabled,
                 NotificationChannel.verified_at.is_not(None),
             )
+            .with_for_update(read=True, of=NotificationChannel)
         )
         db.execute(
             insert(NotificationOutbox)

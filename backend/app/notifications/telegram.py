@@ -17,6 +17,11 @@ from app.notifications.linking import accept_start, verification_text
 class BotError(Exception):
     """Provider failures must never expose the token-bearing URL."""
 
+    def __init__(self, message: str, status: int | None = None, retry_after: int = 0):
+        super().__init__(message)
+        self.status = status
+        self.retry_after = retry_after
+
 
 def configured(config: Settings) -> bool:
     return bool(
@@ -41,9 +46,21 @@ def call(config: Settings, method: str, **params):
             {"Content-Type": "application/json"},
         )
         response = connection.getresponse()
+        body = response.read()
         if response.status != 200:
-            raise BotError(f"Telegram returned HTTP {response.status}")
-        data = json.loads(response.read())
+            delay = 0
+            if response.status == 429:
+                data = json.loads(body)
+                params = data.get("parameters") if isinstance(data, dict) else None
+                seconds = (
+                    params.get("retry_after") if isinstance(params, dict) else None
+                )
+                if type(seconds) is int and 0 < seconds <= 2**31 - 1:
+                    delay = seconds
+            raise BotError(
+                f"Telegram returned HTTP {response.status}", response.status, delay
+            )
+        data = json.loads(body)
         if (
             not isinstance(data, dict)
             or data.get("ok") is not True
