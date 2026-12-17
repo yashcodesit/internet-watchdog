@@ -312,3 +312,20 @@ event to a fixed test address. The optional Mailpit Compose service binds
 SMTP and the inbox UI to loopback. The preview needs no user data, external
 credentials or queue access. SMTP acceptance here verifies local capture.
 Channel linking and durable delivery remain separate stages.
+
+## 019 — Require account and destination proof for channel linking
+
+Adopted on 2026-12-17 for Stage 4B.
+
+The signed-in account starts and completes verification. A dedicated
+Telegram poller accepts a start token once in a private chat where the
+sender and chat IDs match. It returns a separate code to that chat.
+Email codes go only to the account address over authenticated STARTTLS.
+Clients cannot submit destination IDs or mark a channel verified.
+
+Migration 0004 stores one challenge per account and provider. Persist
+only hashes of random tokens and codes, expire them after ten minutes
+and replace them on restart of the linking flow. Consume the code and
+enable the channel in one transaction. Commit challenges before provider
+I/O. After an interrupted Telegram exchange, request a new link.
+The API limits requests per account in memory for local development.

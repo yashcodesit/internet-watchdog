@@ -36,7 +36,7 @@ conditions are met.
 
 ## Project Status
 
-Stage 4A adds plain-text and HTML alert previews in a local Mailpit inbox.
+Stage 4B adds verified Telegram and email linking alongside local Mailpit previews.
 The worker shares public source checks, records matches and queues alerts
 for verified, enabled channels. The catalogue starts empty. Automatic
 delivery from the queue is planned for 4C.
@@ -222,7 +222,7 @@ backend\.venv\Scripts\python.exe -m pytest backend/tests/test_persistence.py -q
 
 ## Job scheduling
 
-Apply migrations through `0003` with the startup commands above. An active watch
+Apply migrations through `0004` with the startup commands above. An active watch
 creates a pending job for its source. The first check is due immediately.
 Pausing or removing the last active watch pauses the job. Later checks
 respect the source's minimum interval.
@@ -292,6 +292,56 @@ offline demo and sends one message to `preview@example.test` via
 Stop the optional inbox with `docker compose stop mailpit`. The inbox is
 temporary. To run the template and sender tests without Docker, use
 `backend\.venv\Scripts\python.exe -m pytest backend/tests/test_notifications.py -q`.
+
+## Link a notification channel
+
+Apply migration `0004` and sign in through the [API docs](http://127.0.0.1:8000/docs).
+Both providers are optional. Set only the relevant variables from
+`.env.example` in the ignored `.env` file and restart the API after changes.
+Keep all tokens, links and verification codes private. The API returns
+503 for a provider without configuration.
+
+### Telegram
+
+Use a dedicated bot created through [BotFather](https://t.me/BotFather).
+Set `TELEGRAM_BOT_USERNAME` without the @ and `TELEGRAM_BOT_TOKEN`.
+Run one [long poller](https://core.telegram.org/bots/api#getupdates)
+for that bot, with no webhook enabled. From the repository root, run
+
+```powershell
+Push-Location backend
+try { .\.venv\Scripts\python.exe -m app.notifications.telegram } finally { Pop-Location }
+```
+
+The poller checks the bot identity at startup. Keep it running during
+linking. The [Telegram start link](https://core.telegram.org/bots/features#deep-linking)
+opens a private chat and passes the one-time token to the bot.
+
+### Optional email
+
+Set `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_FROM`, `SMTP_USERNAME`
+and `SMTP_PASSWORD` for a provider supporting authenticated STARTTLS.
+The API requires a trusted TLS certificate before sending credentials.
+Email verification uses the signed-in account's registered address.
+The Mailpit preview command remains independent of these settings.
+
+### Verify and manage links
+
+Use the same signed-in session and send `X-Watchdog-Request: 1` on writes.
+
+1. Send `{"channel_type":"telegram"}` or `{"channel_type":"email"}` to
+   `POST /channels`. For Telegram, open the returned `start_url` and press
+   Start. For email, check your inbox. These actions send a verification code.
+2. Within ten minutes of the initial request, submit
+   `{"channel_type":"telegram","code":"PASTE_CODE_HERE"}` to
+   `POST /channels/verify`, using `email` for the email flow.
+   If a code fails to arrive, request a fresh link. It replaces the old one.
+3. Use `GET /channels` to see your verified destinations. Use
+   `DELETE /channels/{channel_id}` to unlink a destination. This also
+   removes its outbox rows and cancels any outstanding link of that type.
+
+The worker queues future matches for verified, enabled channels. Automatic
+delivery of queued alerts is planned for 4C.
 
 ## Verify the local setup
 
