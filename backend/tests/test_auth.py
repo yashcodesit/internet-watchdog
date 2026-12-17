@@ -20,22 +20,6 @@ ACCOUNT = {"email": "Reader@example.org", "password": "offline test passphrase"}
 COOKIE = "__Host-watchdog"
 
 
-@pytest.fixture
-async def client(migrated, monkeypatch):
-    from sqlalchemy.orm import Session
-
-    def isolated_db():
-        with Session(migrated[0], join_transaction_mode="create_savepoint") as session:
-            yield session
-
-    monkeypatch.setitem(app.dependency_overrides, get_db, isolated_db)
-    monkeypatch.setattr(auth, "_attempts", passwords.AttemptLimiter())
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="https://test"
-    ) as api:
-        yield api
-
-
 async def register(client, credentials=ACCOUNT):
     response = await client.post("/auth/register", json=credentials, headers=HEADER)
     assert response.status_code == 201

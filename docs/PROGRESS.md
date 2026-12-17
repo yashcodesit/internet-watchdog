@@ -125,7 +125,7 @@ No reviewed live source was available. The allowlist remains empty.
 
 - [x] **2A** Define SQLAlchemy models and Alembic migrations for PostgreSQL.
 - [x] **2B** Implement registration, login, logout and ownership checks.
-- [ ] **2C** Add watch management, previews and the source catalogue.
+- [x] **2C** Add watch management, previews and the source catalogue.
 - [ ] **2D** Persist observations, watch state and events across restarts.
 
 ### 2A verification
@@ -145,10 +145,17 @@ expiry, logout, independent devices, request origin and header checks,
 throttling and owner-only watch lookup through a test endpoint. Ruff,
 locked dependency sync and Alembic's schema check passed.
 
-### Next action — 2C
+### 2C verification
 
-Build owner-scoped watch management, previews and the source catalogue.
-Reuse the authentication dependencies and validate watch conditions and
-source permissions before activation.
+All 149 backend tests passed, including eight watch API cases in temporary
+PostgreSQL schemas. Coverage includes source filtering, configuration-only
+preview, create/read/edit/delete, pause and resume, invalid edits, revoked
+sources, CSRF protection and cross-account isolation. Ruff and Alembic
+checks passed. No live sources were enabled.
+
+### Next action — 2D
+
+Persist observations, per-item baselines and events. Verify restart
+recovery, owner-only history and duplicate suppression across transactions.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
