@@ -126,7 +126,7 @@ No reviewed live source was available. The allowlist remains empty.
 - [x] **2A** Define SQLAlchemy models and Alembic migrations for PostgreSQL.
 - [x] **2B** Implement registration, login, logout and ownership checks.
 - [x] **2C** Add watch management, previews and the source catalogue.
-- [ ] **2D** Persist observations, watch state and events across restarts.
+- [x] **2D** Persist observations, watch state and events across restarts.
 
 ### 2A verification
 
@@ -153,9 +153,18 @@ preview, create/read/edit/delete, pause and resume, invalid edits, revoked
 sources, CSRF protection and cross-account isolation. Ruff and Alembic
 checks passed. No live sources were enabled.
 
-### Next action — 2D
+### 2D verification and Stage 2 completion
 
-Persist observations, per-item baselines and events. Verify restart
-recovery, owner-only history and duplicate suppression across transactions.
+All 155 backend tests passed. A new Python process recovered the saved
+watch and baseline from PostgreSQL. Concurrent delivery of the same check
+produced one event. Rollback and retry, failed checks, independent rearming,
+condition edits and owner-only event history passed. The watch API tests
+also verified invalid rule rejection and cross-account isolation. Ruff and
+Alembic checks passed. No live source was contacted.
+
+### Next action — 3A
+
+Schedule due jobs, claim them with time-limited leases and recover work
+when a worker stops. The API currently saves watches without polling them.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

@@ -36,9 +36,9 @@ conditions are met.
 
 ## Project Status
 
-Stage 2C saves user-owned watch configurations in PostgreSQL. The monitoring
-engine still keeps its state in memory until Stage 2D. The catalogue and
-HTTPS allowlist start empty. Scheduled checks arrive in Stage 3.
+Stage 2D saves watches, observations, per-item baselines and events in
+PostgreSQL. The catalogue and HTTPS allowlist start empty. Scheduling is
+planned for Stage 3. Creating a watch alone does not run checks yet.
 
 ## Run the offline monitoring demo
 
@@ -179,6 +179,7 @@ contacting the site. To save it, send the same original draft to
 | --- | --- |
 | `GET /watches` | Your saved watches, newest first |
 | `GET /watches/{id}` | One watch, or 404 if unavailable to you |
+| `GET /watches/{id}/events` | Your event history, newest records first |
 | `PATCH /watches/{id}` | Edit the condition, interval, alert policy or status |
 | `DELETE /watches/{id}` | Delete your watch and its source mapping |
 
@@ -186,6 +187,36 @@ Use `{"status":"paused"}` to pause or `{"status":"active"}` to resume.
 The source stays fixed for each watch. HTML and RSS currently support
 `keyword_appears` and `text_changed`. Price and stock rules require
 structured adapters planned for later stages.
+
+## Persistent monitoring
+
+The [storage service](backend/app/persistence.py) accepts a trusted check
+result after fetching and parsing. It reloads the watch's baseline and
+writes the observation, updated state and event evidence in one transaction.
+Use it from backend code with a validated `check` and the linked `watch_id`.
+
+```python
+from sqlalchemy.orm import Session
+from app.database import engine
+from app.persistence import process_check
+
+with Session(engine) as db, db.begin():
+    decision = process_check(db, watch_id, check)
+```
+
+The event history endpoint accepts `limit` (default 25, maximum 100) and
+`offset` (default 0). Each record includes its ID, creation time and
+evidence with the original condition, URL, observation time and item facts.
+Changing the condition resets comparisons and keeps existing history.
+Deleting the watch also deletes its state and events.
+
+Run the restart and replay tests with PostgreSQL running. The tests use
+temporary schemas and require permission to create schemas in the local
+development database. The offline demo above remains database-free.
+
+```powershell
+backend\.venv\Scripts\python.exe -m pytest backend/tests/test_persistence.py -q
+```
 
 ## Verify the local setup
 
