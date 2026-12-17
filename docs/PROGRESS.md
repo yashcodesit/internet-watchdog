@@ -165,7 +165,7 @@ Alembic checks passed. No live source was contacted.
 ## Stage 3 — Background worker
 
 - [x] **3A** Schedule jobs, claim work and recover expired leases.
-- [ ] **3B** Share fetches, throttle requests by domain and retry failures.
+- [x] **3B** Share fetches, throttle requests by domain and retry failures.
 - [ ] **3C** Connect the worker to evaluation, events and the notification outbox.
 - [ ] **3D** Verify unattended monitoring, recovery and duplicate suppression.
 
@@ -178,9 +178,17 @@ from completing the job. Tests also covered watch lifecycle changes,
 minimum intervals, source revocation and migration of existing watches.
 Ruff and Alembic checks passed. No live worker is running yet.
 
-### Next action — 3B
+### 3B verification
 
-Reuse a public fetch across eligible watches, enforce per-domain limits
-and schedule retries for transient failures.
+Applied migration `0003` locally. All 172 backend tests passed.
+Alembic, Ruff lint and formatting checks passed.
+Tests with mocked HTTP and local PostgreSQL covered two users sharing
+one observation, slower watch intervals, hostname cooldowns across
+connections, Retry-After, denial, retry exhaustion and recovery.
+
+### Next action — 3C
+
+Run the worker loop and commit watch evaluations, events, notification
+outbox entries and job completion together.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

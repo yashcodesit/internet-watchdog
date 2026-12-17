@@ -31,9 +31,11 @@ class FetchError(Exception):
             "empty",
         ],
         status: int | None = None,
+        retry_after: str | None = None,
     ):
         self.code = code
         self.status = status
+        self.retry_after = retry_after
         super().__init__(code)
 
 
@@ -109,7 +111,9 @@ async def _read_body(response: httpx.Response) -> bytes:
     return bytes(body)
 
 
-async def _download(url: httpx.URL, allowed_urls: frozenset[str]) -> Document:
+async def _download(
+    url: httpx.URL, allowed_urls: frozenset[str], follow_redirects: bool
+) -> Document:
     for hop in range(MAX_REDIRECTS + 1):
         if str(url) not in allowed_urls:
             raise FetchError("blocked")
@@ -135,7 +139,11 @@ async def _download(url: httpx.URL, allowed_urls: frozenset[str]) -> Document:
                 if status == 200:
                     return Document(str(url), await _read_body(response))
                 if status not in (301, 302, 303, 307, 308):
-                    raise FetchError("http", status)
+                    raise FetchError(
+                        "http", status, response.headers.get("retry-after")
+                    )
+                if not follow_redirects:
+                    raise FetchError("redirect", status)
                 locations = response.headers.get_list("location")
                 if (
                     hop == MAX_REDIRECTS
@@ -152,11 +160,16 @@ async def _download(url: httpx.URL, allowed_urls: frozenset[str]) -> Document:
     raise FetchError("redirect")
 
 
-async def fetch(url: str, *, allowed_urls: frozenset[str] = frozenset()) -> Document:
+async def fetch(
+    url: str,
+    *,
+    allowed_urls: frozenset[str] = frozenset(),
+    follow_redirects: bool = True,
+) -> Document:
     """Fetch an exact, canonical URL from a trusted registry, including each redirect."""
     try:
         async with asyncio.timeout(TOTAL_SECONDS):
-            return await _download(httpx.URL(url), allowed_urls)
+            return await _download(httpx.URL(url), allowed_urls, follow_redirects)
     except (TimeoutError, httpx.TimeoutException):
         raise FetchError("timeout") from None
     except httpx.InvalidURL:

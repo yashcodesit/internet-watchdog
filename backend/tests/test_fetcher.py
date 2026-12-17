@@ -35,6 +35,18 @@ async def network(monkeypatch):
     return dns, tcp
 
 
+async def test_worker_gets_retry_header_and_never_follows_redirect(network):
+    _, tcp = network
+    tcp.return_value = reply(429, "Retry-After: 120\r\n")
+    with pytest.raises(FetchError) as error:
+        await fetch(URL, allowed_urls=ALLOWED)
+    assert error.value.retry_after == "120"
+    tcp.return_value = reply(302, f"Location: {NEXT}\r\n")
+    with pytest.raises(FetchError, match="redirect"):
+        await fetch(URL, allowed_urls=ALLOWED, follow_redirects=False)
+    assert tcp.await_count == 2
+
+
 @pytest.mark.parametrize("ip", [PUBLIC, "2606:4700:4700::1111"])
 async def test_pins_address_but_preserves_tls_and_host(network, ip):
     dns, tcp = network
