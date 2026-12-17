@@ -9,80 +9,20 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import NullPool
-from sqlalchemy.schema import CreateSchema, DropSchema
 
-from app.database import engine
 from app.models import (
     EventRecord,
     ObservationRecord,
     Source,
-    User,
     Watch,
-    WatchSource,
     WatchState,
 )
 from app.persistence import process_check
 from app.schemas.observation import FailedCheck, Item, Observation
 
 URL = "https://campus.example/notices"
-
-
-@pytest.fixture
-def isolated():
-    # Restrict search_path to this test schema, including after reconnecting.
-    schema = f"restart_{uuid4().hex}"
-    test_engine = create_engine(
-        engine.url,
-        poolclass=NullPool,
-        connect_args={"options": f"-csearch_path={schema}"},
-    )
-    with engine.begin() as conn:
-        conn.execute(CreateSchema(schema))
-    try:
-        with test_engine.begin() as conn:
-            assert conn.scalar(select(func.current_schema())) == schema
-            config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-            config.attributes["connection"] = conn
-            command.upgrade(config, "head")
-        yield test_engine
-    finally:
-        test_engine.dispose()
-        with engine.begin() as conn:
-            conn.execute(DropSchema(schema, cascade=True))
-
-
-@pytest.fixture
-def watches(isolated):
-    with Session(isolated) as db, db.begin():
-        source = Source(
-            canonical_url=URL,
-            adapter="html",
-            enabled=True,
-            access_policy={"reviewed": True},
-            minimum_interval_seconds=60,
-        )
-        db.add(source)
-        ids = []
-        for index in range(2):
-            user = User(email=f"user{index}@example.org", password_hash="test")
-            db.add(user)
-            db.flush()
-            watch = Watch(
-                user_id=user.id,
-                interval_seconds=60,
-                condition_json={"kind": "keyword_appears", "keyword": "open"},
-                alert_policy={"rearm": index == 0},
-            )
-            db.add(watch)
-            db.flush()
-            db.add(WatchSource(watch_id=watch.id, source_id=source.id))
-            ids.append(watch.id)
-        return source.id, *ids
 
 
 def sample(source_id, minute, text):

@@ -162,9 +162,25 @@ condition edits and owner-only event history passed. The watch API tests
 also verified invalid rule rejection and cross-account isolation. Ruff and
 Alembic checks passed. No live source was contacted.
 
-### Next action — 3A
+## Stage 3 — Background worker
 
-Schedule due jobs, claim them with time-limited leases and recover work
-when a worker stops. The API currently saves watches without polling them.
+- [x] **3A** Schedule jobs, claim work and recover expired leases.
+- [ ] **3B** Share fetches, throttle requests by domain and retry failures.
+- [ ] **3C** Connect the worker to evaluation, events and the notification outbox.
+- [ ] **3D** Verify unattended monitoring, recovery and duplicate suppression.
+
+### 3A verification
+
+Applied migration `0002` locally. All 164 backend tests passed, including
+nine scheduler cases. Two concurrent workers produced one claim, a locked
+row was skipped, and a replacement lease prevented the original worker
+from completing the job. Tests also covered watch lifecycle changes,
+minimum intervals, source revocation and migration of existing watches.
+Ruff and Alembic checks passed. No live worker is running yet.
+
+### Next action — 3B
+
+Reuse a public fetch across eligible watches, enforce per-domain limits
+and schedule retries for transient failures.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

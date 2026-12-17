@@ -226,3 +226,24 @@ JSON snapshot retains each item's previous outcome and whether an event
 already fired. Changing the condition clears those facts while keeping the
 time and existing events. The offline CLI continues to use an in-memory
 monitor. Scheduling and notification delivery remain separate stages.
+
+## 014 — Schedule one job per source with a unique token per claim
+
+Adopted on 2026-12-17 for Stage 3A.
+
+Each watch mutation that affects scheduling updates its source job in
+the same transaction. The fastest active interval sets the cadence,
+bounded by the source minimum and measured from the last claim. The last
+pause or deletion invalidates any outstanding lease. A paused row retains
+the last start time so resuming cannot bypass the minimum interval.
+
+Workers claim one due or expired row using PostgreSQL time and
+`FOR UPDATE SKIP LOCKED`. Commit the claim before network I/O. Each
+attempt gets a fresh UUID and a 60-second expiry. Complete the job in
+the same transaction as its result writes. If the token changed or
+expired, let `LeaseLost` roll back that transaction. Recovery requires
+no cleanup process because subsequent claims consider expired leases.
+
+Migration 0002 creates missing jobs for active watches on enabled,
+reviewed sources. Legacy running jobs return to pending and retain
+their original expiry as the earliest possible retry.
