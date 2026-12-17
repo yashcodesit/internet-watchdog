@@ -167,3 +167,29 @@ Deployments apply migrations explicitly before starting the API.
   event and channel. API access checks are still required.
 - Deleting a user removes their watches, sessions, events and delivery
   records. Public source observations remain independent of user accounts.
+
+## 011 — Authenticate with revocable PostgreSQL sessions
+
+Adopted on 2026-12-17 for Stage 2B.
+
+The [account API](../backend/app/auth.py) normalizes email addresses to
+lowercase and hashes passwords with Argon2id. Registration returns 409
+for a duplicate address, so callers can infer whether an account exists.
+Login gives the same 401 response for an unknown email and a wrong password.
+
+Login issues a random 32-byte token and stores its SHA-256 digest in
+PostgreSQL. Each session expires after seven days. Signing in again rotates
+the current token. Logout revokes only that browser's session. HTTPS uses
+a Secure, HttpOnly, SameSite=Strict cookie with a host-only scope. Local
+HTTP requires a loopback client and host and uses a separate cookie name.
+
+Writes require a custom header and check the browser Origin when present.
+Keep the API same-origin and review this protection before enabling CORS.
+Use the current-user dependency and scope watch lookups by owner. Unknown
+and inaccessible watches both return 404.
+
+The single-process development server allows five attempts per email per
+endpoint and 30 combined attempts per client IP in a one-minute window.
+Successful attempts count too. Counters reset on restart. Before scaling
+to several workers, move throttling to shared storage and configure trusted
+proxy handling for the client address and HTTPS scheme.

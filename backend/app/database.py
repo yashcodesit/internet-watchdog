@@ -1,4 +1,9 @@
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import Depends
 from sqlalchemy import URL, create_engine
+from sqlalchemy.orm import Session
 
 from .config import Settings
 
@@ -16,3 +21,11 @@ engine = create_engine(
     pool_timeout=3,
     connect_args={"connect_timeout": 3},
 )
+
+
+def get_db() -> Iterator[Session]:
+    with Session(engine, expire_on_commit=False) as db:
+        yield db
+
+
+Database = Annotated[Session, Depends(get_db)]

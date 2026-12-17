@@ -1,17 +1,13 @@
 """Run real migrations in a transaction-local schema, never against public tables."""
 
 from datetime import UTC, datetime
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
-from app.database import engine
 from app.models import (
     Base,
     EventRecord,
@@ -27,22 +23,6 @@ from app.models import (
 )
 
 
-@pytest.fixture
-def migrated():
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    with engine.connect() as connection:
-        schema = f"test_{uuid4().hex}"
-        connection.exec_driver_sql(f"CREATE SCHEMA {schema}")
-        connection.exec_driver_sql(f"SET LOCAL search_path TO {schema}")
-        assert (
-            connection.exec_driver_sql("SELECT current_schema()").scalar_one() == schema
-        )
-        config.attributes["connection"] = connection
-        command.upgrade(config, "head")
-        yield connection, config, schema
-        # Closing the outer transaction rolls back the entire temporary schema.
-
-
 def test_migration_round_trip(migrated):
     connection, config, schema = migrated
     expected = set(Base.metadata.tables) | {"alembic_version"}
@@ -52,12 +32,6 @@ def test_migration_round_trip(migrated):
     command.upgrade(config, "head")
     command.upgrade(config, "head")
     assert set(inspect(connection).get_table_names(schema=schema)) == expected
-
-
-@pytest.fixture
-def db(migrated):
-    with Session(migrated[0], join_transaction_mode="create_savepoint") as session:
-        yield session
 
 
 def save(db, row):
