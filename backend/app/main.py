@@ -5,17 +5,23 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import router as auth_router
+from .channels import router as channels_router
 from .database import engine
 from .watches import router as watches_router
 
 app = FastAPI(title="Internet Watchdog", version="0.1.0")
 app.include_router(auth_router)
+app.include_router(channels_router)
 app.include_router(watches_router)
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    # FastAPI's standard validation payload may echo a rejected password.
+    # Validation errors must not echo passwords or verification codes.
+    if request.url.path.startswith("/channels"):
+        return JSONResponse(
+            status_code=422, content={"detail": "Invalid channel request"}
+        )
     if request.url.path.startswith("/auth/"):
         return JSONResponse(
             status_code=422,

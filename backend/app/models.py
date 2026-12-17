@@ -199,6 +199,18 @@ class EventRecord(Base):
     )
 
 
+class ChannelChallenge(Base):
+    __tablename__ = "channel_challenges"
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    channel_type: Mapped[str] = mapped_column(primary_key=True)
+    start_hash: Mapped[str | None] = mapped_column(unique=True)
+    code_hash: Mapped[str | None]
+    destination: Mapped[str | None]
+    expires_at: Mapped[datetime]
+
+
 class NotificationChannel(Base):
     __tablename__ = "notification_channels"
     id: Mapped[Id]
