@@ -7,13 +7,26 @@ from threading import Thread
 from time import monotonic, sleep
 
 import uvicorn
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.main import app
+from app.models import Job, Source, Watch
 
 
 def test_browser_with_isolated_api(isolated, monkeypatch):
+    with Session(isolated) as db, db.begin():
+        db.add(
+            Source(
+                canonical_url="https://campus.example/notices",
+                adapter="html",
+                access_policy={"reviewed": True},
+                minimum_interval_seconds=300,
+                enabled=True,
+            )
+        )
+
     def sessions():
         with Session(isolated, expire_on_commit=False) as db:
             yield db
@@ -43,6 +56,14 @@ def test_browser_with_isolated_api(isolated, monkeypatch):
             check=True,
             timeout=120,
         )
+        with Session(isolated) as db:
+            watch = db.scalars(select(Watch)).one()
+            assert watch.condition_json == {
+                "kind": "keyword_appears",
+                "keyword": "Results declared",
+            }
+            assert watch.interval_seconds == 900
+            assert db.scalars(select(Job.status)).one() == "pending"
     finally:
         server.should_exit = True
         thread.join(timeout=10)

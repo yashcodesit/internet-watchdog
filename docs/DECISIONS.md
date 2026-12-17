@@ -354,3 +354,14 @@ Load the current user's watches and the reviewed catalogue together.
 Keep watches visible if a source disappears, with its URL hidden.
 Refresh on window focus or explicit request and clear the authenticated
 view on session expiry. Status counts and search use the same list.
+
+## 022 — Review the validated rule before creating a watch
+
+Use the authenticated source catalogue for available rules and minimum
+intervals. The API validates a draft without fetching the source. Show
+the returned rule, interval and alert policy before confirmation. Editing
+discards the preview, and saving sends only the validated draft fields.
+
+Clear dashboard filters after creation so the new watch is visible.
+If a save response is lost, prompt the user to refresh before retrying.
+The create endpoint does not accept an idempotency key.

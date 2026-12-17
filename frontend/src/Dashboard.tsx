@@ -1,21 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { Activity, ArrowUpRight, Globe2, LogOut, PauseCircle, Radar, RefreshCw, Search } from "lucide-react"
+import { Activity, ArrowUpRight, CheckCircle2, Globe2, LogOut, PauseCircle, Plus, Radar, RefreshCw, Search } from "lucide-react"
 import { api, type Account, type Watch, type Source } from "./api"
+import { CreateWatch } from "./CreateWatch"
+import { interval } from "./interval"
 
 function rule(watch: Watch) {
   const condition = watch.condition
   if (condition.kind === "keyword_appears") return "Keyword “" + condition.keyword + "”"
   if (condition.kind === "text_changed") return "Text changes"
   return condition.kind.replaceAll("_", " ")
-}
-
-function interval(seconds: number) {
-  for (const [size, unit] of [[86400, "day"], [3600, "hour"], [60, "minute"], [1, "second"]] as const) {
-    if (seconds % size === 0) {
-      const count = seconds / size
-      return count === 1 ? "Every " + unit : "Every " + count + " " + unit + "s"
-    }
-  }
 }
 
 type Props = { account: Account; brand: ReactNode; signedOut: (reason?: string) => void }
@@ -27,6 +20,8 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [created, setCreated] = useState(false)
   const loading = useRef(false)
 
   const refresh = useCallback(async () => {
@@ -53,9 +48,22 @@ export function Dashboard({ account, brand, signedOut }: Props) {
 
   useEffect(() => {
     void refresh()
+  }, [refresh])
+
+  useEffect(() => {
+    if (creating) return
     window.addEventListener("focus", refresh)
     return () => window.removeEventListener("focus", refresh)
-  }, [refresh])
+  }, [refresh, creating])
+
+  function addWatch(watch: Watch) {
+    setData(current => current && { ...current, watches: [watch, ...current.watches] })
+    setQuery("")
+    setFilter("all")
+    setError("")
+    setCreating(false)
+    setCreated(true)
+  }
 
   async function logout() {
     setLeaving(true)
@@ -82,8 +90,17 @@ export function Dashboard({ account, brand, signedOut }: Props) {
     </div></header>
     <main className="wrap overview">
       <div className="heading"><h1>Watch overview</h1>
+        <div className="actions">
         <button className="outline" disabled={busy} onClick={refresh}><RefreshCw size={16}/>{busy ? "Updating…" : "Refresh"}</button>
+        {data && <button className="primary" disabled={busy || leaving} onClick={() => {
+          setCreated(false)
+          setCreating(true)
+        }}><Plus size={18}/>New watch</button>}
+        </div>
       </div>
+      {creating && data && <CreateWatch accountId={account.id} sources={data.sources}
+        close={() => setCreating(false)} saved={addWatch} signedOut={signedOut}/>}
+      {created && <p role="status" className="success"><CheckCircle2 size={18}/>Watch created. The first check will establish a baseline.</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {!data && busy && <p role="status">Loading your watches…</p>}
       {data && <>
@@ -104,7 +121,8 @@ export function Dashboard({ account, brand, signedOut }: Props) {
             <Radar size={42}/>
             <h3>{watches.length ? "No matching watches" : "No watches yet"}</h3>
             {watches.length ? <button onClick={() => {setFilter("all"); setQuery("")}}>Clear filters</button>
-              : <p>When you add a watch, its source, rule and check interval will appear here.</p>}
+              : <p>{data.sources.length ? "Select New watch to choose a source and set your first rule."
+                : "No reviewed sources are available yet. Refresh after a source is added."}</p>}
           </div> : <ul>{results.map(watch => {
             const url = sources.get(watch.source_id)
             return <li key={watch.id}>
