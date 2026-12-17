@@ -243,7 +243,7 @@ across the separate runs. Alembic reported no schema drift.
 
 - [x] **5A** Registration, login and responsive dashboard.
 - [x] **5B** Create watches and preview rules.
-- [ ] **5C** Watch details, history, scheduling and controls.
+- [x] **5C** Watch details, history, scheduling and controls.
 - [ ] **5D** Settings, notification linking and error handling.
 
 ### 5A verification
@@ -262,9 +262,17 @@ confirmation created one watch and one pending job, and the saved watch
 survived reload and a new session. The test used an isolated source and
 database schema. Frontend lint and production build passed.
 
-### Next action — 5C
+### 5C verification
 
-Add watch details, event history, last and next check times, status and
-watch controls.
+Watch API tests check ownership, separate subscriber histories, retries
+and scheduling. Desktop and mobile browser tests cover event paging,
+historical evidence, unavailable sources and deletion confirmation.
+The real API test paused and resumed a watch, then edited and deleted
+a second watch without removing the first watch or its shared job.
+
+### Next action — 5D
+
+Add dashboard settings for linking, verifying and managing notification
+channels. Check the full workflow without terminal interaction.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

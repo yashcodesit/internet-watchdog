@@ -36,8 +36,8 @@ conditions are met.
 
 ## Project Status
 
-Stage 5B includes registration, sign-in and a responsive dashboard.
-Create and preview watches, search by rule or URL, or filter by status.
+Stage 5C includes registration, sign-in and a responsive dashboard.
+Create, preview and manage watches, filter by status and inspect past matches.
 The monitoring worker shares public checks across watches. A separate
 delivery process sends queued alerts to enabled, verified destinations.
 The source catalogue starts empty.
@@ -173,6 +173,25 @@ Use the same host throughout. Browser clients on the Vite server can use
    appears in the dashboard immediately. Run the background worker to
    perform the first check and establish the baseline.
 
+## Inspect and manage a watch
+
+Select **Details** on a dashboard row to see the monitoring status,
+last processed check and estimated next check in your local time zone.
+Use the refresh icon to update this view. A scheduled time can pass if
+the worker is offline. Shared-source polling, retries and host cooldowns
+can affect the actual check time.
+
+Expand an event to compare its earlier and later evidence and open the
+original source. Use **Older** and **Newer** to page through history.
+
+- **Pause** stops checks for this watch. Other watches can continue
+  monitoring the same source. **Resume** restores scheduling.
+- **Edit** lets you preview and save a rule, interval or repeat-alert
+  change. Changing the rule resets comparisons and keeps event history.
+  To monitor another source, create a separate watch.
+- **Delete** requires confirmation. It permanently removes the watch,
+  its events and its queued alerts.
+
 ## Manage watches through the API
 
 Sign in first. Send the session cookie on all requests and
@@ -241,6 +260,10 @@ development database. The offline demo above remains database-free.
 ```powershell
 backend\.venv\Scripts\python.exe -m pytest backend/tests/test_persistence.py -q
 ```
+
+The owner-only `GET /watches/{watch_id}/details` endpoint returns the
+watch, reviewed source metadata when available, scheduling state,
+last check time, last check error and estimated next check.
 
 ## Job scheduling
 

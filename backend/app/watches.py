@@ -8,14 +8,22 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, update
+from sqlalchemy.orm import load_only
 
 from app.auth import CurrentUser, owned_watch
 from app.database import Database
 from app.evaluator.conditions import AlertPolicy, Condition
 from app.fetcher import FetchError, validate_url
-from app.models import EventRecord, Source, Watch, WatchSource, WatchState
+from app.models import (
+    EventRecord,
+    ObservationRecord,
+    Source,
+    Watch,
+    WatchSource,
+    WatchState,
+)
 from app.monitor import Event
-from app.worker.scheduler import sync_schedule
+from app.worker.scheduler import estimate_check, sync_schedule
 
 router = APIRouter(tags=["watches"])
 OwnedWatch = Annotated[Watch, Depends(owned_watch)]
@@ -74,6 +82,15 @@ class WatchInfo(WatchDraft):
     status: Status
 
 
+class WatchDetails(BaseModel):
+    watch: WatchInfo
+    source: SourceInfo | None
+    state: str
+    last_check_at: datetime | None
+    last_error: str | None
+    next_check_at: datetime | None
+
+
 class EventInfo(BaseModel):
     id: UUID
     created_at: datetime
@@ -84,7 +101,11 @@ def _public_source(source: Source) -> SourceInfo | None:
     if not source.enabled or source.adapter not in _KINDS:
         return None
     policy = source.access_policy
-    if not isinstance(policy, dict) or policy.get("reviewed") is not True:
+    if (
+        not isinstance(policy, dict)
+        or policy.get("reviewed") is not True
+        or policy.get("private")
+    ):
         return None
     try:
         url = httpx.URL(source.canonical_url)
@@ -180,6 +201,39 @@ def list_watches(user: CurrentUser, db: Database) -> list[WatchInfo]:
 @router.get("/watches/{watch_id}")
 def get_watch(watch: OwnedWatch, db: Database) -> WatchInfo:
     return _info(watch, _source_id(db, watch))
+
+
+@router.get("/watches/{watch_id}/details")
+def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
+    source_id = _source_id(db, watch)
+    source = db.get(Source, source_id)
+    info = _public_source(source)
+    last = db.scalar(
+        select(ObservationRecord)
+        .join(WatchState)
+        .where(WatchState.watch_id == watch.id, WatchState.source_id == source_id)
+        .options(
+            load_only(
+                ObservationRecord.fetched_at,
+                ObservationRecord.status,
+                ObservationRecord.error_reason,
+            )
+        )
+    )
+    if watch.status == "paused":
+        state, next_check = "paused", None
+    elif info is None:
+        state, next_check = "unavailable", None
+    else:
+        state, next_check = estimate_check(db, watch, source, last)
+    return WatchDetails(
+        watch=_info(watch, source_id),
+        source=info,
+        state=state,
+        last_check_at=last.fetched_at if last else None,
+        last_error=last.error_reason if last else None,
+        next_check_at=next_check,
+    )
 
 
 @router.get("/watches/{watch_id}/events")

@@ -5,6 +5,8 @@ export type Watch = {
   status: "active" | "paused"
   condition: { kind: string; keyword?: string }
   interval_seconds: number
+  alert_policy: { rearm: boolean; alert_initial: boolean }
+  created_at: string
 }
 export type Source = {
   id: string
@@ -20,6 +22,32 @@ export type WatchDraft = {
   alert_policy: { rearm: boolean; alert_initial: boolean }
 }
 export type Preview = WatchDraft & { source: Source }
+export type WatchDetails = {
+  watch: Watch
+  source: Source | null
+  state: "scheduled" | "checking" | "retrying" | "paused" | "failed" | "unavailable" | "unscheduled"
+  last_check_at: string | null
+  last_error: string | null
+  next_check_at: string | null
+}
+export type Item = { title?: string; text?: string; value?: string; currency?: string; in_stock?: boolean }
+export type WatchEvent = {
+  id: string
+  evidence: {
+    condition: Watch["condition"]
+    observed_at: string
+    previous_at: string | null
+    before: Item | null
+    after: Item
+    source_url: string
+  }
+}
+
+export function rule({condition}: Pick<Watch, "condition">) {
+  if (condition.kind === "keyword_appears") return "Keyword “" + condition.keyword + "”"
+  if (condition.kind === "text_changed") return "Text changes"
+  return condition.kind.replaceAll("_", " ")
+}
 
 export class ApiError extends Error {
   status: number
@@ -29,13 +57,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, payload?: object): Promise<T> {
+export async function api<T>(path: string, payload?: object, method: "POST" | "PATCH" | "DELETE" = "POST"): Promise<T> {
   let response: Response
   try {
     response = await fetch("/api" + path, {
       credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(12000),
-      ...(payload && {
-        method: "POST",
+      ...((payload || method === "DELETE") && {
+        method,
         headers: { "Content-Type": "application/json", "X-Watchdog-Request": "1" },
         body: JSON.stringify(payload),
       }),

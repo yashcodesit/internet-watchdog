@@ -365,3 +365,17 @@ discards the preview, and saving sends only the validated draft fields.
 Clear dashboard filters after creation so the new watch is visible.
 If a save response is lost, prompt the user to refresh before retrying.
 The create endpoint does not accept an idempotency key.
+
+## 023 — Estimate the next check for each watch
+
+Read the last processed observation through the watch's own state.
+Another subscriber's check must not advance this timestamp. Project
+the first eligible shared poll using the job deadline, source minimum,
+host cooldown and individual watch interval. A failed observation stays
+eligible for retry. Return no next time for a paused, unavailable,
+unscheduled or stopped watch, or while its check is running.
+
+The detail view reads history in pages and displays each event's stored
+rule and evidence. Changing a rule can reset the baseline without
+rewriting earlier events. Use the existing preview endpoint before
+submitting edits and keep the source fixed.

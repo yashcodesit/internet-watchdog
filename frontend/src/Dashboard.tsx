@@ -1,15 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { Activity, ArrowUpRight, CheckCircle2, Globe2, LogOut, PauseCircle, Plus, Radar, RefreshCw, Search } from "lucide-react"
-import { api, type Account, type Watch, type Source } from "./api"
+import { Activity, ArrowUpRight, CheckCircle2, ChevronRight, Globe2, LogOut, PauseCircle, Plus, Radar, RefreshCw, Search } from "lucide-react"
+import { api, rule, type Account, type Watch, type Source } from "./api"
 import { CreateWatch } from "./CreateWatch"
 import { interval } from "./interval"
-
-function rule(watch: Watch) {
-  const condition = watch.condition
-  if (condition.kind === "keyword_appears") return "Keyword “" + condition.keyword + "”"
-  if (condition.kind === "text_changed") return "Text changes"
-  return condition.kind.replaceAll("_", " ")
-}
+import { WatchPanel } from "./WatchPanel"
 
 type Props = { account: Account; brand: ReactNode; signedOut: (reason?: string) => void }
 
@@ -21,6 +15,7 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   const [busy, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [selected, setSelected] = useState<string>()
   const [created, setCreated] = useState(false)
   const loading = useRef(false)
 
@@ -51,10 +46,10 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   }, [refresh])
 
   useEffect(() => {
-    if (creating) return
+    if (creating || selected) return
     window.addEventListener("focus", refresh)
     return () => window.removeEventListener("focus", refresh)
-  }, [refresh, creating])
+  }, [refresh, creating, selected])
 
   function addWatch(watch: Watch) {
     setData(current => current && { ...current, watches: [watch, ...current.watches] })
@@ -100,6 +95,15 @@ export function Dashboard({ account, brand, signedOut }: Props) {
       </div>
       {creating && data && <CreateWatch accountId={account.id} sources={data.sources}
         close={() => setCreating(false)} saved={addWatch} signedOut={signedOut}/>}
+      {selected && <WatchPanel id={selected} accountId={account.id} signedOut={signedOut}
+        close={() => setSelected(undefined)}
+        changed={updated => setData(current => current && {
+          ...current, watches: current.watches.map(w => w.id === updated.id ? updated : w),
+        })}
+        removed={() => {
+          setData(current => current && {...current, watches: current.watches.filter(w => w.id !== selected)})
+          setSelected(undefined)
+        }}/>}
       {created && <p role="status" className="success"><CheckCircle2 size={18}/>Watch created. The first check will establish a baseline.</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {!data && busy && <p role="status">Loading your watches…</p>}
@@ -131,6 +135,8 @@ export function Dashboard({ account, brand, signedOut }: Props) {
                 {url ? <a href={url} target="_blank" rel="noreferrer">{url} <ArrowUpRight size={14}/></a> : <p>Source unavailable</p>}
               </div>
               <span>{interval(watch.interval_seconds)}</span><strong className={watch.status}>{watch.status}</strong>
+              <button className="details-link" disabled={busy || leaving} aria-label={"Details for " + rule(watch)}
+                onClick={() => { setCreated(false); setSelected(watch.id) }}>Details<ChevronRight size={16}/></button>
             </li>
           })}</ul>}
         </section>

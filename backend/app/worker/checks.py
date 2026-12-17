@@ -25,7 +25,7 @@ from app.models import (
     WatchState,
 )
 from app.schemas.observation import CheckContext, CheckResult, FailedCheck
-from app.worker.scheduler import Lease, claim_due, complete, leased_job
+from app.worker.scheduler import Lease, claim_due, complete, host_key, leased_job
 
 HOST_GAP = timedelta(seconds=2)
 MAX_ATTEMPTS = 5
@@ -113,7 +113,7 @@ def claim_batch(db: Session) -> Batch | None:
         complete(db, lease)
         return None
 
-    hostname = url.raw_host.decode("ascii").rstrip(".").lower()
+    hostname = host_key(url)
     db.execute(
         insert(HostLimit)
         .values(hostname=hostname, next_allowed_at=func.clock_timestamp())
