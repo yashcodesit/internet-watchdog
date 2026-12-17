@@ -27,7 +27,7 @@ test("register, restore the session and log out through the actual API", async t
   const page = await browser.newPage()
   page.setDefaultTimeout(20000)
   const email = randomUUID() + "@example.org"
-  const password = randomUUID()
+  const password = randomUUID().slice(0, 16)
   const button = name => page.getByRole("button", { name, exact: true })
   async function fill() {
     await page.getByLabel("Email address").fill(email)
@@ -36,6 +36,7 @@ test("register, restore the session and log out through the actual API", async t
   await page.goto(server.resolvedUrls.local[0])
   await button("Create account").click()
   await fill()
+  await page.getByLabel("Confirm password", { exact: true }).fill(password)
   await button("Create account").click()
   await page.getByText("No watches yet").waitFor()
   if (env.WATCHDOG_TEST_MAILPIT === "1") {

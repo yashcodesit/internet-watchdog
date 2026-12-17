@@ -16,7 +16,7 @@ from app.security import passwords
 
 pytestmark = pytest.mark.anyio
 HEADER = {"X-Watchdog-Request": "1"}
-ACCOUNT = {"email": "Reader@example.org", "password": "offline test passphrase"}
+ACCOUNT = {"email": "Reader@example.org", "password": "offline test phrase"}
 COOKIE = "__Host-watchdog"
 
 
@@ -110,11 +110,30 @@ async def test_duplicate_registration_and_generic_login_failure(client):
     assert not client.cookies
 
 
+@pytest.mark.parametrize("length", [8, 20])
+async def test_password_boundaries(client, length):
+    credentials = {**ACCOUNT, "password": "x" * length}
+    await register(client, credentials)
+    await login(client, credentials)
+
+
+async def test_existing_long_password_still_works(client, db):
+    password = "x" * 256
+    db.add(
+        User(
+            email=ACCOUNT["email"].lower(),
+            password_hash=passwords.hash_password(password),
+        )
+    )
+    db.commit()
+    await login(client, {**ACCOUNT, "password": password})
+
+
 @pytest.mark.parametrize(
     "fields",
     [
-        {"password": "too-short"},
-        {"password": "X" * 257},
+        {"password": "X" * 7},
+        {"password": "X" * 21},
         {"email": "invalid"},
         {"user_id": "fake"},
     ],

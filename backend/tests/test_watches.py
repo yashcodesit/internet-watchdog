@@ -13,7 +13,7 @@ HEADER = {"X-Watchdog-Request": "1"}
 
 
 async def sign_in(client, email):
-    data = {"email": email, "password": "offline test passphrase"}
+    data = {"email": email, "password": "offline test phrase"}
     assert (
         await client.post("/auth/register", headers=HEADER, json=data)
     ).status_code == 201

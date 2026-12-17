@@ -22,12 +22,17 @@ _attempts = AttemptLimiter()
 class Credentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: EmailStr
-    password: SecretStr = Field(min_length=15, max_length=256)
+    # Existing users may have registered under the former 256-character limit.
+    password: SecretStr = Field(min_length=8, max_length=256)
 
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value: str) -> str:
         return value.lower()
+
+
+class Registration(Credentials):
+    password: SecretStr = Field(min_length=8, max_length=20)
 
 
 class Account(BaseModel):
@@ -123,7 +128,7 @@ def owned_watch(
 
 
 @router.post("/register", status_code=201, response_model=Account)
-def register(credentials: Credentials, request: Request, db: Database):
+def register(credentials: Registration, request: Request, db: Database):
     _throttle(request, credentials.email)
     statement = (
         insert(User)

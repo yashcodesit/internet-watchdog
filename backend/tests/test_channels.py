@@ -34,7 +34,7 @@ def config(monkeypatch):
 
 
 async def sign_in(client, email="owner@example.org"):
-    data = {"email": email, "password": "offline test passphrase"}
+    data = {"email": email, "password": "offline test phrase"}
     assert (
         await client.post("/auth/register", headers=HEADER, json=data)
     ).status_code == 201
