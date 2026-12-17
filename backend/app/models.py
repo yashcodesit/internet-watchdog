@@ -98,6 +98,12 @@ class WatchSource(Base):
     config: Mapped[dict] = mapped_column(server_default=text("'{}'::jsonb"))
 
 
+class HostLimit(Base):
+    __tablename__ = "host_limits"
+    hostname: Mapped[str] = mapped_column(primary_key=True)
+    next_allowed_at: Mapped[datetime]
+
+
 class Job(Base):
     __tablename__ = "jobs"
     source_id: Mapped[UUID] = mapped_column(
@@ -107,6 +113,8 @@ class Job(Base):
     last_started_at: Mapped[datetime | None]
     lease_token: Mapped[UUID | None]
     lease_until: Mapped[datetime | None]
+    retry_until: Mapped[datetime | None]
+    last_error: Mapped[str | None]
     attempts: Mapped[int] = mapped_column(server_default="0")
     status: Mapped[str] = mapped_column(server_default="pending")
     __table_args__ = (

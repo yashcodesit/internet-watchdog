@@ -247,3 +247,25 @@ no cleanup process because subsequent claims consider expired leases.
 Migration 0002 creates missing jobs for active watches on enabled,
 reviewed sources. Legacy running jobs return to pending and retain
 their original expiry as the earliest possible retry.
+
+## 015 — Share public checks and persist hostname cooldowns
+
+Adopted on 2026-12-17 for Stage 3B.
+
+Claim one source and select active subscriptions due at the claim time.
+Use each watch's last processed observation to respect slower intervals.
+A failed observation stays eligible for retry. Fetch and parse the exact
+reviewed public HTML or RSS URL once after committing the claim. The
+worker rejects redirects because each reservation covers one request.
+Register the final URL directly after review.
+
+Serialize reservations on a PostgreSQL row per normalized hostname.
+Space reservations two seconds apart. A deferred job keeps its previous
+start and attempt count. A 429 extends the hostname cooldown, as does
+a 503 with a valid Retry-After. Accept delay seconds or an HTTP date.
+
+For transient errors, start with 30 seconds, double each time and add
+up to 25% jitter. Respect both the source minimum and any later server
+deadline. Stop after five attempts. Access denial and permanent fetch
+errors stop immediately. Failed jobs require operator review. Store
+only the failure code and deadlines. A successful check clears them.

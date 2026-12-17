@@ -36,9 +36,9 @@ conditions are met.
 
 ## Project Status
 
-Stage 3A schedules checks in PostgreSQL as watches change. The catalogue
-and HTTPS allowlist start empty. The scheduler can claim and recover jobs.
-The background process that fetches pages is still pending.
+Stage 3B shares one public source check across due watches. PostgreSQL
+stores job leases, hostname cooldowns and retry deadlines. The catalogue
+starts empty. The background loop and notification outbox are next in 3C.
 
 ## Run the offline monitoring demo
 

@@ -19,6 +19,7 @@ class Lease:
     token: UUID
     expires_at: datetime
     attempt: int
+    previous_start: datetime | None
 
 
 class LeaseLost(Exception):
@@ -47,7 +48,8 @@ def _release(job: Job, status: str) -> None:
     job.status = status
     job.lease_token = None
     job.lease_until = None
-    job.attempts = 0
+    if job.retry_until is None:
+        job.attempts = 0
 
 
 def sync_schedule(db: Session, source_id: UUID) -> None:
@@ -66,7 +68,9 @@ def sync_schedule(db: Session, source_id: UUID) -> None:
         _release(job, "paused")
     elif job.status != "running":
         job.status = "pending"
-        if job.last_started_at:
+        if job.retry_until:
+            job.next_run_at = job.retry_until
+        elif job.last_started_at:
             job.next_run_at = job.last_started_at + interval
 
 
@@ -98,21 +102,31 @@ def claim_due(db: Session) -> Lease | None:
     )
     if job is None:
         return None
+    previous_start = job.last_started_at
     job.last_started_at = db.scalar(select(func.clock_timestamp()))
     job.status = "running"
     job.lease_until = job.last_started_at + LEASE_TIME
     job.lease_token = uuid4()
     job.attempts += 1
     db.flush()
-    return Lease(job.source_id, job.lease_token, job.lease_until, job.attempts)
+    return Lease(
+        job.source_id, job.lease_token, job.lease_until, job.attempts, previous_start
+    )
 
 
-def complete(db: Session, lease: Lease) -> None:
-    """Finish in the result transaction. A stale lease must abort that transaction."""
+def leased_job(db: Session, lease: Lease) -> Job:
     job = db.get(Job, lease.source_id, with_for_update=True, populate_existing=True)
     now = db.scalar(select(func.clock_timestamp()))
     if job is None or job.lease_token != lease.token or job.lease_until <= now:
         raise LeaseLost("Job lease expired or was replaced")
+    return job
+
+
+def complete(db: Session, lease: Lease) -> None:
+    """Finish in the result transaction. A stale lease must abort that transaction."""
+    job = leased_job(db, lease)
+    job.retry_until = None
+    job.last_error = None
     interval = _interval(db, lease.source_id)
     if interval is None:
         _release(job, "paused")
