@@ -1,0 +1,199 @@
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+
+from app.models import Job, Source, Watch, WatchSource
+
+pytestmark = pytest.mark.anyio
+HEADER = {"X-Watchdog-Request": "1"}
+
+
+async def sign_in(client, email):
+    data = {"email": email, "password": "offline test passphrase"}
+    assert (
+        await client.post("/auth/register", headers=HEADER, json=data)
+    ).status_code == 201
+    assert (
+        await client.post("/auth/login", headers=HEADER, json=data)
+    ).status_code == 200
+
+
+def source(db, **options):
+    fields = dict(
+        canonical_url=f"https://campus.example/{uuid4()}",
+        adapter="html",
+        minimum_interval_seconds=300,
+        access_policy={"reviewed": True, "notes": "internal"},
+        enabled=True,
+    )
+    row = Source(**(fields | options))
+    db.add(row)
+    db.flush()
+    return row
+
+
+@pytest.fixture
+async def draft(client, db):
+    await sign_in(client, "owner@example.org")
+    return {
+        "source_id": str(source(db).id),
+        "interval_seconds": 300,
+        "condition": {"kind": "keyword_appears", "keyword": " Results declared "},
+    }
+
+
+async def create(client, draft):
+    response = await client.post("/watches", headers=HEADER, json=draft)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def test_catalogue_and_preview_are_read_only(client, db, draft):
+    feed = source(db, adapter="rss")
+    excluded = [
+        source(db, enabled=False),
+        source(db, access_policy={}),
+        source(db, adapter="unknown"),
+        source(db, canonical_url="https://127.0.0.1/"),
+        source(db, canonical_url="https://[::1]/"),
+        source(db, canonical_url="https://localhost/"),
+        source(db, canonical_url="https://user:secret@campus.example/notices"),
+    ]
+    response = await client.get("/sources")
+    assert response.status_code == 200
+    assert {s["id"] for s in response.json()} == {draft["source_id"], str(feed.id)}
+    assert "internal" not in response.text and "secret" not in response.text
+    for row in excluded:
+        payload = draft | {"source_id": str(row.id)}
+        for path in ("/watches/preview", "/watches"):
+            assert (
+                await client.post(path, headers=HEADER, json=payload)
+            ).status_code == 404
+    preview = await client.post("/watches/preview", headers=HEADER, json=draft)
+    assert preview.status_code == 200
+    assert preview.json()["condition"]["keyword"] == "Results declared"
+    assert preview.json()["source"]["minimum_interval_seconds"] == 300
+    assert preview.json()["source"]["condition_kinds"] == [
+        "keyword_appears",
+        "text_changed",
+    ]
+    assert db.scalar(select(Watch)) is None
+    assert db.scalar(select(Job)) is None
+
+
+async def test_watch_lifecycle(client, db, draft):
+    created = await create(client, draft)
+    path = "/watches/" + created["id"]
+    assert created["status"] == "active"
+    assert "user_id" not in created
+    assert (await client.get("/watches")).json() == [created]
+    assert (await client.get(path)).json() == created
+    changes = {
+        "condition": {"kind": "text_changed"},
+        "interval_seconds": 600,
+        "status": "paused",
+        "alert_policy": {"rearm": False},
+    }
+    response = await client.patch(path, headers=HEADER, json=changes)
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["status"] == "paused"
+    assert updated["condition"] == changes["condition"]
+    assert updated["interval_seconds"] == 600
+    assert (await client.get(path)).json() == updated
+    resumed = await client.patch(
+        path,
+        headers=HEADER,
+        json={"status": "active", "alert_policy": {"alert_initial": True}},
+    )
+    assert resumed.json()["status"] == "active"
+    assert resumed.json()["alert_policy"] == {"alert_initial": True, "rearm": False}
+    assert (await client.delete(path, headers=HEADER)).status_code == 204
+    assert (await client.get(path)).status_code == 404
+    assert db.scalar(select(WatchSource)) is None
+    assert db.scalar(select(Source)) is not None
+
+
+async def test_rejected_edits_leave_watch_unchanged(client, draft):
+    created = await create(client, draft)
+    path = "/watches/" + created["id"]
+    for edit in [
+        {},
+        {"condition": None},
+        {"source_id": str(uuid4())},
+        {"interval_seconds": 299},
+        {"status": "deleted"},
+        {"user_id": str(uuid4())},
+        {"alert_policy": {"rearm": 1}},
+    ]:
+        response = await client.patch(path, headers=HEADER, json=edit)
+        assert response.status_code == 422, response.text
+    assert (await client.get(path)).json() == created
+
+
+async def test_preview_and_create_have_identical_validation(client, draft):
+    for bad in [
+        {"interval_seconds": True},
+        {"interval_seconds": 299},
+        {"interval_seconds": 2**31},
+        {"condition": {"kind": "keyword_appears", "keyword": " "}},
+        {"condition": {"kind": "keyword_appears", "keyword": "a\x00b"}},
+        {"condition": {"kind": "stock"}},
+        {"condition": {"kind": "unsupported"}},
+        {"url": "https://unreviewed.example/"},
+        {"user_id": str(uuid4())},
+    ]:
+        for path in ("/watches/preview", "/watches"):
+            response = await client.post(path, headers=HEADER, json=draft | bad)
+            assert response.status_code == 422, response.text
+    assert (await client.get("/watches")).json() == []
+
+
+async def test_cannot_resume_disabled_source(client, db, draft):
+    created = await create(client, draft)
+    path = "/watches/" + created["id"]
+    db.scalar(select(Source)).enabled = False
+    db.commit()
+    assert (
+        await client.patch(path, headers=HEADER, json={"status": "paused"})
+    ).status_code == 200
+    assert (
+        await client.patch(path, headers=HEADER, json={"status": "active"})
+    ).status_code == 404
+    assert (await client.get(path)).json()["status"] == "paused"
+    assert (await client.delete(path, headers=HEADER)).status_code == 204
+
+
+async def test_cross_account_access(client, draft):
+    created = await create(client, draft)
+    path = "/watches/" + created["id"]
+    await sign_in(client, "other@example.org")
+    assert (await client.get("/watches")).json() == []
+    for method, body in [
+        ("GET", None),
+        ("PATCH", {"status": "paused"}),
+        ("DELETE", None),
+    ]:
+        denied = await client.request(method, path, headers=HEADER, json=body)
+        missing = await client.request(
+            method, "/watches/" + str(uuid4()), headers=HEADER, json=body
+        )
+        assert denied.status_code == missing.status_code == 404
+        assert denied.json() == missing.json()
+
+
+async def test_session_required(client):
+    for path in ("/sources", "/watches", "/watches/" + str(uuid4())):
+        assert (await client.get(path)).status_code == 401
+    for path in ("/watches/preview", "/watches"):
+        assert (await client.post(path, headers=HEADER, json={})).status_code == 401
+
+
+async def test_writes_require_csrf_header(client, draft):
+    assert (await client.post("/watches", json=draft)).status_code == 403
+    watch = await create(client, draft)
+    path = "/watches/" + watch["id"]
+    assert (await client.patch(path, json={"status": "paused"})).status_code == 403
+    assert (await client.delete(path)).status_code == 403
+    assert (await client.get(path)).json() == watch

@@ -12,7 +12,7 @@ class Rule(BaseModel):
 
 class KeywordAppears(Rule):
     kind: Literal["keyword_appears"] = "keyword_appears"
-    keyword: Text
+    keyword: Text = Field(pattern=r"^[^\x00]+$")
 
 
 class TextChanged(Rule):

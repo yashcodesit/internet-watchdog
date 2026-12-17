@@ -8,6 +8,27 @@ from sqlalchemy.orm import Session
 
 
 @pytest.fixture
+async def client(migrated, monkeypatch):
+    from httpx import ASGITransport, AsyncClient
+
+    from app import auth
+    from app.database import get_db
+    from app.main import app
+    from app.security.passwords import AttemptLimiter
+
+    def isolated_db():
+        with Session(migrated[0], join_transaction_mode="create_savepoint") as session:
+            yield session
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, isolated_db)
+    monkeypatch.setattr(auth, "_attempts", AttemptLimiter())
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="https://test"
+    ) as api:
+        yield api
+
+
+@pytest.fixture
 def migrated():
     from app.database import engine
 

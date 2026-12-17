@@ -1,0 +1,210 @@
+"""Authenticated management of single-source watches."""
+
+from datetime import datetime
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
+from sqlalchemy import select
+
+from app.auth import CurrentUser, owned_watch
+from app.database import Database
+from app.evaluator.conditions import Condition
+from app.fetcher import FetchError, validate_url
+from app.models import Source, Watch, WatchSource
+
+router = APIRouter(tags=["watches"])
+OwnedWatch = Annotated[Watch, Depends(owned_watch)]
+Interval = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
+Status = Literal["active", "paused"]
+
+# The current generic parsers only extract text. Structured adapters can
+# declare additional capabilities here when they are implemented.
+_KINDS = {
+    "html": ("keyword_appears", "text_changed"),
+    "rss": ("keyword_appears", "text_changed"),
+}
+
+
+class Payload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class AlertPolicy(Payload):
+    alert_initial: StrictBool = False
+    rearm: StrictBool = True
+
+
+class WatchDraft(Payload):
+    source_id: UUID
+    condition: Condition
+    interval_seconds: Interval
+    alert_policy: AlertPolicy = Field(default_factory=AlertPolicy)
+
+
+class WatchPatch(Payload):
+    condition: Condition | None = None
+    interval_seconds: Interval | None = None
+    alert_policy: AlertPolicy | None = None
+    status: Status | None = None
+
+    @model_validator(mode="after")
+    def check_fields(self) -> Self:
+        if not self.model_fields_set or any(
+            getattr(self, key) is None for key in self.model_fields_set
+        ):
+            raise ValueError("Provide at least one edit and omit unchanged fields")
+        return self
+
+
+class SourceInfo(BaseModel):
+    id: UUID
+    canonical_url: str
+    adapter: str
+    minimum_interval_seconds: int
+    condition_kinds: tuple[str, ...]
+
+
+class Preview(WatchDraft):
+    source: SourceInfo
+
+
+class WatchInfo(WatchDraft):
+    id: UUID
+    created_at: datetime
+    status: Status
+
+
+def _public_source(source: Source) -> SourceInfo | None:
+    if not source.enabled or source.adapter not in _KINDS:
+        return None
+    policy = source.access_policy
+    if not isinstance(policy, dict) or policy.get("reviewed") is not True:
+        return None
+    try:
+        url = httpx.URL(source.canonical_url)
+        if str(url) != source.canonical_url:
+            return None
+        validate_url(url)
+    except (httpx.InvalidURL, FetchError, ValueError):
+        return None
+    return SourceInfo(
+        id=source.id,
+        canonical_url=source.canonical_url,
+        adapter=source.adapter,
+        minimum_interval_seconds=source.minimum_interval_seconds,
+        condition_kinds=_KINDS[source.adapter],
+    )
+
+
+def _validate(db: Database, draft: WatchDraft) -> SourceInfo:
+    source = db.get(Source, draft.source_id, with_for_update={"read": True})
+    info = _public_source(source) if source else None
+    if info is None:
+        raise HTTPException(404, "Source unavailable")
+    if draft.interval_seconds < info.minimum_interval_seconds:
+        raise HTTPException(
+            422, f"Minimum interval is {info.minimum_interval_seconds} seconds"
+        )
+    if draft.condition.kind not in info.condition_kinds:
+        raise HTTPException(422, "Source does not support this condition")
+    return info
+
+
+def _info(watch: Watch, source_id: UUID) -> WatchInfo:
+    return WatchInfo(
+        id=watch.id,
+        source_id=source_id,
+        condition=watch.condition_json,
+        interval_seconds=watch.interval_seconds,
+        alert_policy=watch.alert_policy,
+        status=watch.status,
+        created_at=watch.created_at,
+    )
+
+
+def _source_id(db: Database, watch: Watch) -> UUID:
+    return db.scalars(
+        select(WatchSource.source_id).where(WatchSource.watch_id == watch.id)
+    ).one()
+
+
+@router.get("/sources")
+def sources(user: CurrentUser, db: Database) -> list[SourceInfo]:
+    rows = db.scalars(
+        select(Source).where(Source.enabled).order_by(Source.canonical_url)
+    )
+    return [info for row in rows if (info := _public_source(row)) is not None]
+
+
+@router.post("/watches/preview")
+def preview(draft: WatchDraft, user: CurrentUser, db: Database) -> Preview:
+    """Validate configuration without a network request or a database write."""
+    return Preview(**draft.model_dump(), source=_validate(db, draft))
+
+
+@router.post("/watches", status_code=201)
+def create_watch(draft: WatchDraft, user: CurrentUser, db: Database) -> WatchInfo:
+    _validate(db, draft)
+    watch = Watch(
+        user_id=user.id,
+        interval_seconds=draft.interval_seconds,
+        condition_json=draft.condition.model_dump(mode="json"),
+        alert_policy=draft.alert_policy.model_dump(),
+    )
+    db.add(watch)
+    db.flush()
+    db.add(WatchSource(watch_id=watch.id, source_id=draft.source_id))
+    result = _info(watch, draft.source_id)
+    db.commit()
+    return result
+
+
+@router.get("/watches")
+def list_watches(user: CurrentUser, db: Database) -> list[WatchInfo]:
+    query = (
+        select(Watch, WatchSource.source_id)
+        .join(WatchSource)
+        .where(Watch.user_id == user.id)
+        .order_by(Watch.created_at.desc(), Watch.id)
+    )
+    return [_info(watch, source_id) for watch, source_id in db.execute(query)]
+
+
+@router.get("/watches/{watch_id}")
+def get_watch(watch: OwnedWatch, db: Database) -> WatchInfo:
+    return _info(watch, _source_id(db, watch))
+
+
+@router.patch("/watches/{watch_id}")
+def edit_watch(patch: WatchPatch, watch: OwnedWatch, db: Database) -> WatchInfo:
+    source_id = _source_id(db, watch)
+    draft = WatchDraft(
+        source_id=source_id,
+        interval_seconds=patch.interval_seconds or watch.interval_seconds,
+        condition=patch.condition or watch.condition_json,
+        alert_policy=watch.alert_policy
+        | (
+            patch.alert_policy.model_dump(exclude_unset=True)
+            if patch.alert_policy
+            else {}
+        ),
+    )
+    # A user can still stop a watch if its source loses approval.
+    if patch.model_fields_set != {"status"} or patch.status != "paused":
+        _validate(db, draft)
+    watch.interval_seconds = draft.interval_seconds
+    watch.condition_json = draft.condition.model_dump(mode="json")
+    watch.alert_policy = draft.alert_policy.model_dump()
+    watch.status = patch.status or watch.status
+    result = _info(watch, source_id)
+    db.commit()
+    return result
+
+
+@router.delete("/watches/{watch_id}", status_code=204)
+def delete_watch(watch: OwnedWatch, db: Database) -> None:
+    db.delete(watch)
+    db.commit()

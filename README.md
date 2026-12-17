@@ -36,9 +36,9 @@ conditions are met.
 
 ## Project Status
 
-Stage 2B adds account registration and PostgreSQL-backed sessions. The monitoring
-engine still keeps its state in memory until Stage 2D connects it to the
-database. The HTTPS allowlist starts empty.
+Stage 2C saves user-owned watch configurations in PostgreSQL. The monitoring
+engine still keeps its state in memory until Stage 2D. The catalogue and
+HTTPS allowlist start empty. Scheduled checks arrive in Stage 3.
 
 ## Run the offline monitoring demo
 
@@ -71,7 +71,7 @@ With backend dependencies installed, run the monitoring engine tests
 offline from the repository root.
 
 ```powershell
-backend\.venv\Scripts\python.exe -m pytest backend/tests --ignore=backend/tests/test_health.py --ignore=backend/tests/test_database.py --ignore=backend/tests/test_auth.py -q
+backend\.venv\Scripts\python.exe -m pytest backend/tests/test_observation.py backend/tests/test_fetcher.py backend/tests/test_adapters.py backend/tests/test_evaluator.py backend/tests/test_monitor.py -q
 ```
 
 For example, this [condition](backend/app/evaluator/conditions.py) matches
@@ -149,6 +149,43 @@ and `password` fields.
 Use the same host throughout. Browser clients on the Vite server can use
 `/api/auth/...` through its proxy. Only loopback development supports HTTP.
 The login screen is planned for Stage 5.
+
+## Manage watches
+
+Sign in first. Send the session cookie on all requests and
+`X-Watchdog-Request: 1` on POST, PATCH and DELETE. Start with
+`GET /sources` to find a reviewed source, its supported conditions and
+minimum interval. An empty list means no sources are available yet.
+The [watch API tests](backend/tests/test_watches.py) exercise the full
+workflow using temporary sources without granting any live network access.
+
+For a source that supports keyword matching, replace the example UUID
+with its catalogue ID and choose an interval at least as large as its minimum.
+Send the following JSON to `POST /watches/preview` to validate the draft.
+Preview returns the normalized settings and source details without
+contacting the site. To save it, send the same original draft to
+`POST /watches`.
+
+```json
+{
+  "source_id": "00000000-0000-0000-0000-000000000001",
+  "condition": {"kind": "keyword_appears", "keyword": "Results declared"},
+  "interval_seconds": 3600,
+  "alert_policy": {"rearm": true}
+}
+```
+
+| Request | Result |
+| --- | --- |
+| `GET /watches` | Your saved watches, newest first |
+| `GET /watches/{id}` | One watch, or 404 if unavailable to you |
+| `PATCH /watches/{id}` | Edit the condition, interval, alert policy or status |
+| `DELETE /watches/{id}` | Delete your watch and its source mapping |
+
+Use `{"status":"paused"}` to pause or `{"status":"active"}` to resume.
+The source stays fixed for each watch. HTML and RSS currently support
+`keyword_appears` and `text_changed`. Price and stock rules require
+structured adapters planned for later stages.
 
 ## Verify the local setup
 

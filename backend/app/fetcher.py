@@ -3,7 +3,7 @@
 import asyncio
 import socket
 from dataclasses import dataclass
-from ipaddress import IPv6Address, ip_address, ip_network
+from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
 from typing import Literal
 
 import httpx
@@ -43,17 +43,37 @@ class Document:
     body: bytes
 
 
-def _approved(url: httpx.URL, allowed_urls: frozenset[str]) -> None:
+def _require_public(ip: IPv4Address | IPv6Address) -> None:
+    if (
+        not ip.is_global
+        or ip.is_multicast
+        or ip.is_reserved
+        or str(ip) == "168.63.129.16"  # Azure platform virtual IP
+        or isinstance(ip, IPv6Address)
+        and (ip not in _GLOBAL_V6 or any(ip in net for net in _TRANSITION_V6))
+    ):
+        raise FetchError("blocked")
+
+
+def validate_url(url: httpx.URL) -> None:
+    """Static checks only. Allowlist membership and DNS are checked at fetch time."""
+    host = url.raw_host.decode("ascii").rstrip(".")
     if (
         url.scheme != "https"
-        or not url.raw_host
+        or not host
+        or host == "localhost"
+        or host.endswith(".localhost")
         or url.port is not None
         or url.userinfo
         or url.fragment
         or b"%" in url.raw_host
-        or str(url) not in allowed_urls
     ):
         raise FetchError("blocked")
+    try:
+        ip = ip_address(host)
+    except ValueError:
+        return
+    _require_public(ip)
 
 
 async def _destination(host: str) -> str:
@@ -63,16 +83,7 @@ async def _destination(host: str) -> str:
     if not answers:
         raise FetchError("network")
     for *_, address in answers:
-        ip = ip_address(address[0])
-        if (
-            not ip.is_global
-            or ip.is_multicast
-            or ip.is_reserved
-            or str(ip) == "168.63.129.16"  # Azure platform virtual IP
-            or isinstance(ip, IPv6Address)
-            and (ip not in _GLOBAL_V6 or any(ip in net for net in _TRANSITION_V6))
-        ):
-            raise FetchError("blocked")
+        _require_public(ip_address(address[0]))
     return str(ip_address(answers[0][4][0]))
 
 
@@ -100,7 +111,9 @@ async def _read_body(response: httpx.Response) -> bytes:
 
 async def _download(url: httpx.URL, allowed_urls: frozenset[str]) -> Document:
     for hop in range(MAX_REDIRECTS + 1):
-        _approved(url, allowed_urls)
+        if str(url) not in allowed_urls:
+            raise FetchError("blocked")
+        validate_url(url)
         host = url.raw_host.decode("ascii")
         destination = await _destination(host)
         # Each hop gets a new connection, even when two hosts share an IP.

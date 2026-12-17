@@ -193,3 +193,19 @@ endpoint and 30 combined attempts per client IP in a one-minute window.
 Successful attempts count too. Counters reset on restart. Before scaling
 to several workers, move throttling to shared storage and configure trusted
 proxy handling for the client address and HTTPS scheme.
+
+## 012 — Manage one reviewed source per watch
+
+Adopted on 2026-12-17 for Stage 2C.
+
+The [watch API](../backend/app/watches.py) accepts a catalogue UUID.
+The operator must enable the source and set the boolean `reviewed` flag
+in its access policy after review. The catalogue exposes public metadata
+and supported conditions while keeping review notes internal. The live
+fetcher still checks its own allowlist and DNS answers at connection time.
+
+Preview, creation and edits validate the source, supported rule and minimum
+interval. Preview performs no network I/O and saves nothing. Creation saves
+the watch and its source mapping in one transaction. Writes lock the watch
+row to serialize concurrent edits. A revoked source blocks reactivation
+while leaving pause and deletion available to the owner.

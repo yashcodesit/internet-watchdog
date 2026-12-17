@@ -110,10 +110,13 @@ def current_user(
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
-def owned_watch(watch_id: UUID, user: CurrentUser, db: Database) -> Watch:
-    watch = db.scalar(
-        select(Watch).where(Watch.id == watch_id, Watch.user_id == user.id)
-    )
+def owned_watch(
+    watch_id: UUID, request: Request, user: CurrentUser, db: Database
+) -> Watch:
+    query = select(Watch).where(Watch.id == watch_id, Watch.user_id == user.id)
+    if request.method in {"PATCH", "DELETE"}:
+        query = query.with_for_update()
+    watch = db.scalar(query)
     if watch is None:
         raise HTTPException(404, "Watch not found")
     return watch
