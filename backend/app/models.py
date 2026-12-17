@@ -5,6 +5,7 @@ from typing import Annotated
 from uuid import UUID
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -161,6 +162,7 @@ class WatchState(Base):
     last_match: Mapped[bool | None]
     baseline: Mapped[dict | None]
     last_processed_observation_id: Mapped[UUID | None] = mapped_column(index=True)
+    check_count: Mapped[int] = mapped_column(BigInteger, server_default="0")
     __table_args__ = (
         ForeignKeyConstraint(
             ["watch_id", "source_id"],

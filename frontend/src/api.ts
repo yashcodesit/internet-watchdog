@@ -27,6 +27,7 @@ export type WatchDetails = {
   source: Source | null
   state: "scheduled" | "checking" | "retrying" | "paused" | "failed" | "unavailable" | "unscheduled"
   last_check_at: string | null
+  check_count: number
   last_error: string | null
   next_check_at: string | null
 }

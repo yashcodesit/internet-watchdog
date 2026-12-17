@@ -220,6 +220,7 @@ async def test_watch_specific_details(client, db, draft):
         return response.json()
 
     initial = await details()
+    assert initial["check_count"] == 0
     assert initial["last_check_at"] is None and initial["next_check_at"]
     source = db.get(Source, UUID(draft["source_id"]))
     now = db.scalar(select(func.clock_timestamp()))
@@ -233,6 +234,10 @@ async def test_watch_specific_details(client, db, draft):
     db.commit()
     status = await details()
     assert datetime.fromisoformat(status["last_check_at"]) == now
+    assert status["check_count"] == 1
+    assert (await client.get(f"/watches/{fast['id']}/details")).json()[
+        "check_count"
+    ] == 0
     assert datetime.fromisoformat(status["next_check_at"]) == now + timedelta(
         seconds=900
     )
@@ -245,6 +250,7 @@ async def test_watch_specific_details(client, db, draft):
     job.next_run_at = job.retry_until = now + timedelta(seconds=600)
     db.commit()
     retry = await details()
+    assert retry["check_count"] == 2
     assert retry["state"] == "retrying" and retry["last_error"] == "fetch"
     assert datetime.fromisoformat(retry["next_check_at"]) == job.retry_until
     cooldown = now + timedelta(hours=1)
