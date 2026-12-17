@@ -36,9 +36,9 @@ conditions are met.
 
 ## Project Status
 
-The Stage 1 monitoring engine compares observations and produces events
-with evidence. State lasts for one process. The HTTPS allowlist starts
-empty. Scheduling, persistence and notification delivery are pending.
+Stage 2A adds the PostgreSQL schema and Alembic migrations. The monitoring
+engine still keeps its state in memory until Stage 2D connects it to the
+database. The HTTPS allowlist starts empty.
 
 ## Run the offline monitoring demo
 
@@ -71,7 +71,7 @@ With backend dependencies installed, run the monitoring engine tests
 offline from the repository root.
 
 ```powershell
-backend\.venv\Scripts\python.exe -m pytest backend/tests --ignore=backend/tests/test_health.py -q
+backend\.venv\Scripts\python.exe -m pytest backend/tests --ignore=backend/tests/test_health.py --ignore=backend/tests/test_database.py -q
 ```
 
 For example, this [condition](backend/app/evaluator/conditions.py) matches
@@ -106,10 +106,13 @@ uv sync --project backend --locked
 npm.cmd --prefix frontend ci
 ```
 
-Start the database and API in one terminal.
+Start PostgreSQL, apply pending migrations and run the API in one terminal.
+The migration command uses the same local settings as the API and is safe
+to repeat when the schema is already current.
 
 ```powershell
 docker compose up -d --wait db
+backend\.venv\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
 backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload
 ```
 
@@ -134,6 +137,7 @@ at the repository root, run the same checks as CI.
 
 ```powershell
 backend\.venv\Scripts\ruff.exe check backend
+backend\.venv\Scripts\python.exe -m alembic -c backend/alembic.ini check
 backend\.venv\Scripts\python.exe -m pytest backend -q
 npm.cmd --prefix frontend run lint
 npm.cmd --prefix frontend run build

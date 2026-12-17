@@ -1,0 +1,10 @@
+Run Alembic from the repository root with the backend virtual environment.
+The connection comes from app.database and the project's local environment.
+
+    python -m alembic -c backend/alembic.ini upgrade head
+    python -m alembic -c backend/alembic.ini check
+    python -m alembic -c backend/alembic.ini revision --autogenerate -m "describe change"
+
+Review both migration directions before applying a new revision. Keep
+existing revisions independent of the evolving SQLAlchemy models.
+Downgrading revision 0001 removes the application tables and their data.

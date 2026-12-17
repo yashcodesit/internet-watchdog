@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated on 2026-12-16. This tracker records current status. The
+Last updated on 2026-12-17. This tracker records current status. The
 [master plan](MASTER_PLAN.md) preserves the original v2 roadmap and checklist.
 
 ## Stage 0 — Foundation and local setup
@@ -121,9 +121,25 @@ a simulated failure and a repeated match produced none. Tests also verified
 rearming, stale checks, feed reordering and deterministic evidence keys.
 No reviewed live source was available. The allowlist remains empty.
 
-### Next action — 2A
+## Stage 2 — Persistence and watch API
 
-Define SQLAlchemy models and Alembic migrations for PostgreSQL. The current
-monitor keeps its baseline in memory only.
+- [x] **2A** Define SQLAlchemy models and Alembic migrations for PostgreSQL.
+- [ ] **2B** Implement registration, login, logout and ownership checks.
+- [ ] **2C** Add watch management, previews and the source catalogue.
+- [ ] **2D** Persist observations, watch state and events across restarts.
+
+### 2A verification
+
+Applied revision `0001` to local PostgreSQL. All 11 application tables
+were present and Alembic detected no pending changes. The upgrade,
+downgrade and repeat upgrade passed in an isolated schema. Constraints
+rejected duplicate events, mismatched sources and cross-user deliveries.
+All 127 backend tests and Ruff passed. CI now runs migrations and checks
+for schema drift. The monitor still stores its baseline in memory.
+
+### Next action — 2B
+
+Implement account registration, session creation and logout. Test that
+one account cannot access another account's data.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
