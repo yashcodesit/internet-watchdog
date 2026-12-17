@@ -207,13 +207,23 @@ outbox entries.
 
 ## Stage 4 — Notifications
 
-- [ ] **4A** Build a local Mailpit test sender and notification templates.
+- [x] **4A** Build a local Mailpit test sender and notification templates.
 - [ ] **4B** Add verified Telegram linking and optional SMTP.
 - [ ] **4C** Deliver queued messages with retries, preferences and deduplication.
 
-### Next action — 4A
+### 4A verification
 
-Render a test alert with the source, evidence and observation time.
-Verify it in a local inbox without sending external email.
+All 189 backend tests passed, including seven notification tests.
+Ruff lint, formatting and Alembic checks passed.
+
+Sent the demo's “Results declared” event to the loopback Mailpit service.
+Matched its message ID in the inbox and checked the recipient, source link,
+before and after evidence, Unicode text and UTC timestamps in both MIME
+parts. No external email was sent and the outbox was left untouched.
+
+### Next action — 4B
+
+Link Telegram accounts to verified user-specific destinations and add
+optional SMTP configuration.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

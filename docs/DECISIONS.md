@@ -297,3 +297,18 @@ PostgreSQL handles rollback on disconnect. Verify that another claim
 cannot take a live lease, then expire the test lease explicitly to avoid
 a minute-long wait. Keep the normal polling loop and hostname cooldown.
 The replacement process must rebuild the result from committed state.
+
+## 018 — Preview notifications in a local inbox
+
+Adopted on 2026-12-17 for Stage 4A.
+
+Render the event's stored condition, evidence and UTC observation times
+into both plain text and escaped HTML. Keep excerpts near the keyword or
+first difference so that a long page still shows the reason for a match.
+Omit the comparison when an initial match has no earlier observation.
+
+An explicit preview command replays the offline demo and sends its single
+event to a fixed test address. The optional Mailpit Compose service binds
+SMTP and the inbox UI to loopback. The preview needs no user data, external
+credentials or queue access. SMTP acceptance here verifies local capture.
+Channel linking and durable delivery remain separate stages.
