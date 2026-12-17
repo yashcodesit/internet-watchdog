@@ -36,9 +36,10 @@ conditions are met.
 
 ## Project Status
 
-Stage 3B shares one public source check across due watches. PostgreSQL
-stores job leases, hostname cooldowns and retry deadlines. The catalogue
-starts empty. The background loop and notification outbox are next in 3C.
+Stage 3C runs scheduled checks in a separate Python process. It shares
+public source checks across due watches, records matches and queues
+notifications for verified, enabled channels. The catalogue starts empty.
+Notification delivery is planned for Stage 4.
 
 ## Run the offline monitoring demo
 
@@ -192,7 +193,8 @@ structured adapters planned for later stages.
 
 The [storage service](backend/app/persistence.py) accepts a trusted check
 result after fetching and parsing. It reloads the watch's baseline and
-writes the observation, updated state and event evidence in one transaction.
+writes the observation, updated state, event evidence and pending
+notifications in one transaction.
 Use it from backend code with a validated `check` and the linked `watch_id`.
 
 ```python
@@ -220,7 +222,7 @@ backend\.venv\Scripts\python.exe -m pytest backend/tests/test_persistence.py -q
 
 ## Job scheduling
 
-Apply migration `0002` with the startup commands above. An active watch
+Apply migrations through `0003` with the startup commands above. An active watch
 creates a pending job for its source. The first check is due immediately.
 Pausing or removing the last active watch pauses the job. Later checks
 respect the source's minimum interval.
@@ -233,6 +235,25 @@ schemas and do not contact websites.
 ```powershell
 backend\.venv\Scripts\python.exe -m pytest backend/tests/test_scheduler.py -q
 ```
+
+## Run the background worker
+
+With PostgreSQL running, open another PowerShell terminal at the repository
+root. Keep this process running to monitor sources while the dashboard is closed.
+
+```powershell
+Set-Location backend
+.\.venv\Scripts\python.exe -m app.worker
+```
+
+Press Ctrl+C to stop. Add `--once` to poll once and exit. Each process
+checks one source at a time and waits two seconds after an idle poll.
+The worker can contact enabled, reviewed public sources with active
+watches. It rejects redirects, so register the final HTTPS URL directly.
+An empty catalogue leaves the worker idle.
+
+Each match appears in event history even if the owner has no eligible
+channels. Outbox entries stay pending until a sender processes them.
 
 ## Verify the local setup
 
