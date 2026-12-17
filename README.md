@@ -36,8 +36,8 @@ conditions are met.
 
 ## Project Status
 
-Stage 5A includes registration, sign-in and a responsive dashboard.
-Search your watches by rule or URL, or filter them by status.
+Stage 5B includes registration, sign-in and a responsive dashboard.
+Create and preview watches, search by rule or URL, or filter by status.
 The monitoring worker shares public checks across watches. A separate
 delivery process sends queued alerts to enabled, verified destinations.
 The source catalogue starts empty.
@@ -130,8 +130,9 @@ signs you in. Returning users can sign in with the same credentials.
 The dashboard restores your session on reload. Use **Refresh** to load
 recent updates or **Sign out** to end the session.
 
-New accounts start with an empty watch list. Use the watch API below
-until the creation form lands in Stage 5B.
+New accounts start with an empty watch list. Select **New watch** to
+choose an enabled, reviewed source. If the catalogue is empty, refresh
+the dashboard once an operator has added a supported source.
 Vite forwards `/api/` to FastAPI at [127.0.0.1:8000](http://127.0.0.1:8000/docs).
 PostgreSQL listens on loopback port 5433 by
 default. Change `POSTGRES_PORT` in `.env` if that port is busy.
@@ -158,7 +159,21 @@ and `password` fields.
 Use the same host throughout. Browser clients on the Vite server can use
 `/api/auth/...` through its proxy. Only loopback development supports HTTP.
 
-## Manage watches
+## Create a watch
+
+1. Select **New watch** and choose a source. The form shows the rules
+   supported by that source and the shortest allowed check interval.
+2. Choose a keyword or phrase to match in the title or text, or watch
+   for text changes. Enter a whole number and select the time unit.
+3. Leave **Alert again on future matches** checked for repeated changes.
+   Clear it to record only the first match per item.
+4. Select **Preview rule**. This validates the settings without fetching
+   the source or scheduling a job. Use **Edit rule** to make changes.
+5. Select **Create watch** to save the reviewed settings. The watch
+   appears in the dashboard immediately. Run the background worker to
+   perform the first check and establish the baseline.
+
+## Manage watches through the API
 
 Sign in first. Send the session cookie on all requests and
 `X-Watchdog-Request: 1` on POST, PATCH and DELETE. Start with
@@ -393,7 +408,8 @@ and watches at desktop and phone widths. For a real session check, stop
 the API and frontend first, leave PostgreSQL running and run
 `backend\.venv\Scripts\python.exe -m pytest backend/tests/dashboard_live.py -q`.
 This starts temporary servers on ports 8000 and 5173, creates a test
-account in an isolated schema and checks login, reload and logout.
+account and source in an isolated schema, and checks login, preview,
+watch creation, persistence across reload and logout.
 
 - [Liveness](http://127.0.0.1:8000/health/live) returns HTTP 200 while
   FastAPI is responding, even if the database goes offline.

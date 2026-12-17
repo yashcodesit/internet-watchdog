@@ -242,7 +242,7 @@ across the separate runs. Alembic reported no schema drift.
 ## Stage 5 — Dashboard
 
 - [x] **5A** Registration, login and responsive dashboard.
-- [ ] **5B** Create watches and preview rules.
+- [x] **5B** Create watches and preview rules.
 - [ ] **5C** Watch details, history, scheduling and controls.
 - [ ] **5D** Settings, notification linking and error handling.
 
@@ -253,8 +253,18 @@ search, expired sessions and sign-out. A separate real API test used an
 isolated PostgreSQL schema and Vite to verify the HttpOnly cookie,
 session restoration, sign-out and subsequent sign-in.
 
-### Next action — 5B
+### 5B verification
 
-Build the create-watch form with source selection and rule preview.
+Six Chrome tests passed, covering desktop and mobile layouts, rule changes,
+minimum intervals, empty catalogues and an ambiguous save response.
+The live browser test verified that preview left the watch list empty,
+confirmation created one watch and one pending job, and the saved watch
+survived reload and a new session. The test used an isolated source and
+database schema. Frontend lint and production build passed.
+
+### Next action — 5C
+
+Add watch details, event history, last and next check times, status and
+watch controls.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

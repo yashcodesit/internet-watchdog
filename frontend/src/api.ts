@@ -6,7 +6,20 @@ export type Watch = {
   condition: { kind: string; keyword?: string }
   interval_seconds: number
 }
-export type Source = { id: string; canonical_url: string }
+export type Source = {
+  id: string
+  canonical_url: string
+  adapter: string
+  minimum_interval_seconds: number
+  condition_kinds: string[]
+}
+export type WatchDraft = {
+  source_id: string
+  condition: { kind: "keyword_appears"; keyword: string } | { kind: "text_changed" }
+  interval_seconds: number
+  alert_policy: { rearm: boolean; alert_initial: boolean }
+}
+export type Preview = WatchDraft & { source: Source }
 
 export class ApiError extends Error {
   status: number
