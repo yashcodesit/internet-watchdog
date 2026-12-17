@@ -145,3 +145,25 @@ facts. A deterministic key combines the watch, source, item identity and
 UTC check time so replaying the same transition gives the same key.
 State resets on restart and grows with distinct items. Durable storage
 and a database uniqueness constraint belong to Stage 2.
+
+## 010 — Manage the PostgreSQL schema with Alembic
+
+Adopted on 2026-12-17 for Stage 2A.
+
+The [models](../backend/app/models.py) describe the current schema.
+[Revision 0001](../backend/migrations/versions/0001_initial_watchdog_schema.py)
+creates 11 application tables. Alembic uses the API's database settings.
+Deployments apply migrations explicitly before starting the API.
+
+- Public sources start disabled and can share one scheduled job across
+  watches. Private connections are deferred. A database URL never grants
+  permission to fetch a source.
+- Watch conditions use the existing JSON discriminator `kind`. The API
+  must validate the complete rule and enforce the source's minimum interval.
+  All interval columns use seconds. Timestamps use PostgreSQL timestamptz.
+- Composite foreign keys keep state tied to the correct source and ensure
+  each queued delivery uses a channel owned by the event's user. Unique
+  keys prevent duplicate events and repeated queue entries for the same
+  event and channel. API access checks are still required.
+- Deleting a user removes their watches, sessions, events and delivery
+  records. Public source observations remain independent of user accounts.
