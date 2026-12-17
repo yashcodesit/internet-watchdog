@@ -5,15 +5,16 @@ from typing import Annotated, Literal, Self
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import select, update
 
 from app.auth import CurrentUser, owned_watch
 from app.database import Database
-from app.evaluator.conditions import Condition
+from app.evaluator.conditions import AlertPolicy, Condition
 from app.fetcher import FetchError, validate_url
-from app.models import Source, Watch, WatchSource
+from app.models import EventRecord, Source, Watch, WatchSource, WatchState
+from app.monitor import Event
 
 router = APIRouter(tags=["watches"])
 OwnedWatch = Annotated[Watch, Depends(owned_watch)]
@@ -30,11 +31,6 @@ _KINDS = {
 
 class Payload(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
-
-class AlertPolicy(Payload):
-    alert_initial: StrictBool = False
-    rearm: StrictBool = True
 
 
 class WatchDraft(Payload):
@@ -75,6 +71,12 @@ class WatchInfo(WatchDraft):
     id: UUID
     created_at: datetime
     status: Status
+
+
+class EventInfo(BaseModel):
+    id: UUID
+    created_at: datetime
+    evidence: Event
 
 
 def _public_source(source: Source) -> SourceInfo | None:
@@ -178,6 +180,26 @@ def get_watch(watch: OwnedWatch, db: Database) -> WatchInfo:
     return _info(watch, _source_id(db, watch))
 
 
+@router.get("/watches/{watch_id}/events")
+def history(
+    watch: OwnedWatch,
+    db: Database,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[EventInfo]:
+    rows = db.scalars(
+        select(EventRecord)
+        .where(EventRecord.watch_id == watch.id, EventRecord.user_id == watch.user_id)
+        .order_by(EventRecord.created_at.desc(), EventRecord.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [
+        EventInfo(id=row.id, created_at=row.created_at, evidence=row.evidence)
+        for row in rows
+    ]
+
+
 @router.patch("/watches/{watch_id}")
 def edit_watch(patch: WatchPatch, watch: OwnedWatch, db: Database) -> WatchInfo:
     source_id = _source_id(db, watch)
@@ -196,7 +218,15 @@ def edit_watch(patch: WatchPatch, watch: OwnedWatch, db: Database) -> WatchInfo:
     if patch.model_fields_set != {"status"} or patch.status != "paused":
         _validate(db, draft)
     watch.interval_seconds = draft.interval_seconds
-    watch.condition_json = draft.condition.model_dump(mode="json")
+    condition = draft.condition.model_dump(mode="json")
+    if condition != watch.condition_json:
+        # Keep the last processed time so an old result cannot seed the new rule.
+        db.execute(
+            update(WatchState)
+            .where(WatchState.watch_id == watch.id)
+            .values(baseline=None, last_match=None)
+        )
+        watch.condition_json = condition
     watch.alert_policy = draft.alert_policy.model_dump()
     watch.status = patch.status or watch.status
     result = _info(watch, source_id)

@@ -4,9 +4,10 @@ import json
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 from uuid import UUID, uuid5
 
-from pydantic import BaseModel, ConfigDict, HttpUrl, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, HttpUrl, ValidationError
 
 from app.adapters.base import SourceAdapter, observe
 from app.evaluator.conditions import Condition, NumericThreshold, Stock
@@ -52,9 +53,16 @@ class Event(BaseModel):
 @dataclass(frozen=True)
 class Baseline:
     item: Item
-    observed_at: datetime
+    observed_at: AwareDatetime
     outcome: Outcome
     emitted: bool
+
+
+class Snapshot(BaseModel):
+    """Portable item state. The database stores check ordering separately."""
+
+    version: Literal[1] = 1
+    items: tuple[Baseline, ...]
 
 
 @dataclass(frozen=True)
@@ -75,14 +83,23 @@ class Monitor:
         *,
         alert_initial: bool = False,
         rearm: bool = True,
+        snapshot: Snapshot | None = None,
+        last_check: datetime | None = None,
     ):
         self.watch_id = watch_id
         self.source_id = source_id
         self.rule = rule
         self.alert_initial = alert_initial
         self.rearm = rearm
-        self._last_check: datetime | None = None
-        self._baseline: dict[ItemKey, Baseline] = {}
+        self._last_check = last_check
+        self._baseline: dict[ItemKey, Baseline] = (
+            {item_key(entry.item): entry for entry in snapshot.items}
+            if snapshot
+            else {}
+        )
+
+    def snapshot(self) -> Snapshot:
+        return Snapshot(items=tuple(self._baseline.values()))
 
     def process(self, check: CheckResult) -> Decision:
         if check.source_id != self.source_id:

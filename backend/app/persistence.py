@@ -1,0 +1,120 @@
+"""Persist one trusted source result within the caller's database transaction."""
+
+from uuid import UUID, uuid5
+
+from pydantic import TypeAdapter
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.evaluator.conditions import AlertPolicy, Condition
+from app.evaluator.matching import Outcome
+from app.models import (
+    EventRecord,
+    ObservationRecord,
+    Source,
+    Watch,
+    WatchSource,
+    WatchState,
+)
+from app.monitor import Decision, Monitor, Snapshot
+from app.schemas.observation import CheckResult, FailedCheck, Observation
+
+_condition = TypeAdapter(Condition)
+
+
+def _record_observation(db: Session, check: CheckResult) -> UUID:
+    # Watches consuming one public fetch share its source ID and UTC timestamp.
+    record_id = uuid5(check.source_id, check.fetched_at.isoformat())
+    facts = check.model_dump(mode="json") if isinstance(check, Observation) else None
+    reason = check.reason if isinstance(check, FailedCheck) else None
+    statement = (
+        insert(ObservationRecord)
+        .values(
+            id=record_id,
+            source_id=check.source_id,
+            fetched_at=check.fetched_at,
+            status=check.status,
+            normalized_data=facts,
+            content_hash=check.content_hash if isinstance(check, Observation) else None,
+            error_reason=reason,
+        )
+        .on_conflict_do_nothing(index_elements=[ObservationRecord.id])
+        .returning(ObservationRecord.id)
+    )
+    if db.scalar(statement) is None:
+        existing = db.get(ObservationRecord, record_id)
+        if existing.normalized_data != facts or existing.error_reason != reason:
+            raise ValueError("Conflicting results for one source check")
+    return record_id
+
+
+def process_check(db: Session, watch_id: UUID, check: CheckResult) -> Decision:
+    """Apply an already fetched result. Call inside Session.begin(), after network I/O."""
+    # Serialize with watch edits and other checks, including the first baseline.
+    watch = db.scalar(
+        select(Watch)
+        .join(WatchSource)
+        .where(Watch.id == watch_id, WatchSource.source_id == check.source_id)
+        .with_for_update(of=Watch)
+        .execution_options(populate_existing=True)
+    )
+    if watch is None:
+        raise ValueError("Watch and source are not linked")
+    if watch.status != "active":
+        return Decision(skipped="paused")
+    source = db.get(
+        Source, check.source_id, with_for_update={"read": True}, populate_existing=True
+    )
+    if (
+        not source.enabled
+        or not isinstance(source.access_policy, dict)
+        or source.access_policy.get("reviewed") is not True
+    ):
+        return Decision(skipped="blocked")
+
+    state = db.get(WatchState, (watch_id, check.source_id), populate_existing=True)
+    if state is None:
+        state = WatchState(watch_id=watch_id, source_id=check.source_id)
+    last_check = None
+    if state.last_processed_observation_id:
+        last_check = db.scalar(
+            select(ObservationRecord.fetched_at).where(
+                ObservationRecord.id == state.last_processed_observation_id
+            )
+        )
+    policy = AlertPolicy.model_validate(watch.alert_policy)
+    monitor = Monitor(
+        watch.id,
+        check.source_id,
+        _condition.validate_python(watch.condition_json),
+        snapshot=Snapshot.model_validate(state.baseline)
+        if state.baseline is not None
+        else None,
+        last_check=last_check,
+        **policy.model_dump(),
+    )
+    decision = monitor.process(check)
+    if decision.skipped == "stale":
+        return decision
+
+    state.last_processed_observation_id = _record_observation(db, check)
+    if isinstance(check, Observation):
+        state.baseline = monitor.snapshot().model_dump(mode="json")
+        if Outcome.MATCH in decision.outcomes:
+            state.last_match = True
+        elif all(outcome is Outcome.NO_MATCH for outcome in decision.outcomes):
+            state.last_match = False
+    db.add(state)
+    for event in decision.events:
+        db.add(
+            EventRecord(
+                user_id=watch.user_id,
+                watch_id=watch_id,
+                source_id=check.source_id,
+                dedupe_key=event.dedupe_key,
+                evidence=event.model_dump(mode="json"),
+            )
+        )
+    db.flush()
+    return decision

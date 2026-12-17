@@ -10,6 +10,11 @@ class Rule(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class AlertPolicy(Rule):
+    alert_initial: StrictBool = False
+    rearm: StrictBool = True
+
+
 class KeywordAppears(Rule):
     kind: Literal["keyword_appears"] = "keyword_appears"
     keyword: Text = Field(pattern=r"^[^\x00]+$")

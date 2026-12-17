@@ -1,9 +1,12 @@
-from uuid import uuid4
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
 
 from app.models import Job, Source, Watch, WatchSource
+from app.persistence import process_check
+from app.schemas.observation import Item, Observation
 
 pytestmark = pytest.mark.anyio
 HEADER = {"X-Watchdog-Request": "1"}
@@ -197,3 +200,47 @@ async def test_writes_require_csrf_header(client, draft):
     assert (await client.patch(path, json={"status": "paused"})).status_code == 403
     assert (await client.delete(path)).status_code == 403
     assert (await client.get(path)).json() == watch
+
+
+async def test_owner_history_and_rule_reset(client, db, draft):
+    created = await create(client, draft)
+    path = "/watches/" + created["id"]
+    history = path + "/events"
+    assert (await client.get(history)).json() == []
+    source = db.scalar(select(Source))
+
+    def record(minute, text):
+        check = Observation(
+            source_id=source.id,
+            source_url=source.canonical_url,
+            fetched_at=datetime(2026, 12, 17, tzinfo=UTC) + timedelta(minutes=minute),
+            items=(Item(text=text),),
+        )
+        result = process_check(db, UUID(created["id"]), check)
+        db.commit()
+        return result
+
+    record(0, "Pending")
+    (event,) = record(1, "Results declared").events
+    assert (await client.get(history)).json()[0]["evidence"] == event.model_dump(
+        mode="json"
+    )
+    edited = await client.patch(
+        path, headers=HEADER, json={"condition": {"kind": "text_changed"}}
+    )
+    assert edited.status_code == 200
+    assert record(0, "Old").skipped == "stale"
+    assert not record(2, "New baseline").events
+    assert record(3, "Updated notice").events
+    rows = (await client.get(history)).json()
+    assert len(rows) == 2
+    assert {row["evidence"]["condition"]["kind"] for row in rows} == {
+        "text_changed",
+        "keyword_appears",
+    }
+    assert (await client.get(history + "?limit=1&offset=1")).json() == rows[1:]
+    assert (await client.get(history + "?limit=101")).status_code == 422
+    await sign_in(client, "other@example.org")
+    assert (await client.get(history)).status_code == 404
+    assert (await client.post("/auth/logout", headers=HEADER)).status_code == 204
+    assert (await client.get(history)).status_code == 401

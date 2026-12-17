@@ -209,3 +209,20 @@ interval. Preview performs no network I/O and saves nothing. Creation saves
 the watch and its source mapping in one transaction. Writes lock the watch
 row to serialize concurrent edits. A revoked source blocks reactivation
 while leaving pause and deletion available to the owner.
+
+## 013 — Commit the check, baseline and events together
+
+Adopted on 2026-12-17 for Stage 2D.
+
+The [persistence service](../backend/app/persistence.py) receives a trusted
+check after network I/O. It locks the linked watch inside the caller's
+transaction. A public source ID and UTC fetch time identify one observation.
+Watches can share that record while retaining independent per-item state.
+Conflicting payloads for that shared observation are rejected.
+
+The last processed observation supplies the time used to reject replays.
+Failed checks advance that time but preserve usable facts. A versioned
+JSON snapshot retains each item's previous outcome and whether an event
+already fired. Changing the condition clears those facts while keeping the
+time and existing events. The offline CLI continues to use an in-memory
+monitor. Scheduling and notification delivery remain separate stages.
