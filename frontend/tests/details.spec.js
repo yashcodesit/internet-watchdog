@@ -43,7 +43,7 @@ async function openPanel(page, unavailable = false) {
       "auth/me":{id:"user",email:"user@example.org"}, sources:unavailable ? [] : [source], watches:[watch],
       "watches/one/details":{
         watch, source:unavailable ? null : source, state:paused ? "paused" : unavailable ? "unavailable" : "scheduled",
-        last_check_at:"2026-12-17T10:01:00Z", next_check_at:paused || unavailable ? null : "2026-12-17T10:02:30Z",
+        check_count:17, last_check_at:"2026-12-17T10:01:00Z", next_check_at:paused || unavailable ? null : "2026-12-17T10:02:30Z",
       },
     }
     return route.fulfill({json:responses[path]})
@@ -58,6 +58,7 @@ for (const width of [1440,390]) {
     await page.setViewportSize({width,height:900})
     const writes = await openPanel(page)
     const panel = page.getByRole("dialog",{name:"Watch details"})
+    await expect(panel.getByText("Total checks").locator("+ dd")).toHaveText("17")
     const click = name => page.getByRole("button",{name,exact:true}).click()
     await expect(panel.locator("time").first()).toHaveAttribute("datetime","2026-12-17T10:01:00Z")
     await expect(panel.locator("time").nth(1)).toHaveAttribute("datetime","2026-12-17T10:02:30Z")

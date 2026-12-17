@@ -77,7 +77,7 @@ def process_check(db: Session, watch_id: UUID, check: CheckResult) -> Decision:
 
     state = db.get(WatchState, (watch_id, check.source_id), populate_existing=True)
     if state is None:
-        state = WatchState(watch_id=watch_id, source_id=check.source_id)
+        state = WatchState(watch_id=watch_id, source_id=check.source_id, check_count=0)
     last_check = None
     if state.last_processed_observation_id:
         last_check = db.scalar(
@@ -101,6 +101,7 @@ def process_check(db: Session, watch_id: UUID, check: CheckResult) -> Decision:
         return decision
 
     state.last_processed_observation_id = _record_observation(db, check)
+    state.check_count += 1
     if isinstance(check, Observation):
         state.baseline = monitor.snapshot().model_dump(mode="json")
         if Outcome.MATCH in decision.outcomes:

@@ -142,10 +142,12 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
           <div><dt>Last check</dt><dd>{data.last_check_at ? timestamp(data.last_check_at) : "No checks yet"}</dd></div>
           <div><dt>Next check · estimate</dt><dd>{data.next_check_at ? timestamp(data.next_check_at)
             : data.state === "checking" ? "In progress" : "Not scheduled"}</dd></div>
+          <div><dt>Total checks</dt><dd>{data.check_count?.toLocaleString() ?? "—"}</dd></div>
+          <div><dt>Repeat alerts</dt><dd>{data.watch.alert_policy.rearm ? "Enabled" : "First match only per item"}</dd></div>
         </dl>
         {data.last_error && <p className="error">Last check failed ({data.last_error.replaceAll("_", " ")}).</p>}
         {data.state === "failed" && <p className="error">This source needs review before checks can restart.</p>}
-        <p className="repeat-note">{data.watch.alert_policy.rearm ? "Repeat alerts enabled" : "First match only per item"} · Times shown in {dates.resolvedOptions().timeZone}</p>
+        <p className="repeat-note">Times shown in {dates.resolvedOptions().timeZone}</p>
         <div className="controls">
           <button className="outline" disabled={busy || (paused && !data.source)}
             onClick={() => update(paused ? "active" : "paused")}>

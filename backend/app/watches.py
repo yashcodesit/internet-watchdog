@@ -87,6 +87,7 @@ class WatchDetails(BaseModel):
     source: SourceInfo | None
     state: str
     last_check_at: datetime | None
+    check_count: int
     last_error: str | None
     next_check_at: datetime | None
 
@@ -208,8 +209,8 @@ def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
     source_id = _source_id(db, watch)
     source = db.get(Source, source_id)
     info = _public_source(source)
-    last = db.scalar(
-        select(ObservationRecord)
+    result = db.execute(
+        select(ObservationRecord, WatchState.check_count)
         .join(WatchState)
         .where(WatchState.watch_id == watch.id, WatchState.source_id == source_id)
         .options(
@@ -219,7 +220,8 @@ def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
                 ObservationRecord.error_reason,
             )
         )
-    )
+    ).one_or_none()
+    last, check_count = result if result else (None, 0)
     if watch.status == "paused":
         state, next_check = "paused", None
     elif info is None:
@@ -231,6 +233,7 @@ def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
         source=info,
         state=state,
         last_check_at=last.fetched_at if last else None,
+        check_count=check_count,
         last_error=last.error_reason if last else None,
         next_check_at=next_check,
     )

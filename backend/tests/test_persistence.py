@@ -66,6 +66,7 @@ def test_reconnect_rollback_replay_and_failure(isolated, watches):
     assert not apply(isolated, watch_id, sample(source_id, 3, "Open")).events
     with Session(isolated) as db:
         assert db.scalar(select(func.count()).select_from(ObservationRecord)) == 4
+        assert db.get(WatchState, (watch_id, source_id)).check_count == 4
         assert db.scalars(select(EventRecord)).one().evidence == event.model_dump(
             mode="json"
         )

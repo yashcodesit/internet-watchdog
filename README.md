@@ -266,7 +266,11 @@ backend\.venv\Scripts\python.exe -m pytest backend/tests/test_persistence.py -q
 
 The owner-only `GET /watches/{watch_id}/details` endpoint returns the
 watch, reviewed source metadata when available, scheduling state,
-last check time, last check error and estimated next check.
+total checks (`check_count`), last check time, last check error and estimated next check.
+Each watch counts the results it processes, including the first baseline and
+failed checks. Paused watches and duplicate results do not add to the count.
+Migration 0005 counts the last recorded check for existing watches. Earlier
+per-watch totals cannot be reconstructed from shared source observations.
 
 ## Job scheduling
 
