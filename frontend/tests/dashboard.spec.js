@@ -17,7 +17,10 @@ for (const width of [1440, 390]) {
       const path = request.url().split("/api/")[1]
       if (request.method() === "POST") {
         expect(request.headers()["x-watchdog-request"]).toBe("1")
-        if (path === "auth/register") registered = true
+        if (path === "auth/register") {
+          expect(request.postDataJSON()).toEqual({email:account.email, password:newPassword})
+          registered = true
+        }
         if (path === "auth/login") loggedIn = registered
         if (path === "auth/logout") {
           loggedIn = false
@@ -31,15 +34,32 @@ for (const width of [1440, 390]) {
     })
     await page.goto("/")
     const button = name => page.getByRole("button", {name, exact:true})
+    const newPassword = "x".repeat(width === 390 ? 8 : 20)
+    const confirmation = page.getByLabel("Confirm password", {exact:true})
     await expect(button("Sign in")).toBeVisible()
+    await expect(confirmation).toHaveCount(0)
     await page.evaluate(() => globalThis.document.fonts.ready)
     await page.screenshot({path:info.outputPath("signin.png")})
     await button("Create account").click()
     await page.getByLabel("Email address").fill(account.email)
     const password = page.getByLabel("Password", {exact:true})
-    await password.fill("a test passphrase only")
+    for (const length of [7, 21]) {
+      await password.fill("x".repeat(length))
+      await confirmation.fill("x".repeat(length))
+      await button("Create account").click()
+      await expect(page.getByRole("alert")).toContainText("8 to 20")
+    }
+    await password.fill(newPassword)
+    await confirmation.fill("different")
+    await button("Create account").click()
+    await expect(page.getByRole("alert")).toContainText("don’t match")
+    await expect(confirmation).toBeFocused()
+    expect(registered).toBe(false)
+    await confirmation.fill(newPassword)
+    await page.screenshot({path:info.outputPath("register.png")})
     await button("Show password").click()
     await expect(password).toHaveAttribute("type","text")
+    await expect(confirmation).toHaveAttribute("type","password")
     await button("Create account").click()
     await expect(page.getByText("No watches yet")).toBeVisible()
     rows = watches
@@ -58,7 +78,8 @@ for (const width of [1440, 390]) {
     await button("Sign out").click()
     await expect(button("Sign in")).toBeVisible()
     await page.getByLabel("Email address").fill(account.email)
-    await password.fill("a test passphrase only")
+    await expect(confirmation).toHaveCount(0)
+    await password.fill(newPassword)
     await button("Sign in").click()
     await expect(page.getByRole("link")).toBeVisible()
     loggedIn = false

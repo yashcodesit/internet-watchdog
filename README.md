@@ -126,7 +126,8 @@ npm.cmd --prefix frontend run dev
 ```
 
 Open [the local app](http://127.0.0.1:5173). Select **Create account**
-and enter your email and a password of 15–256 characters. Registration
+and enter your email and an 8–20 character password. Enter the same
+password in **Confirm password**. Registration
 signs you in. Returning users can sign in with the same credentials.
 The dashboard restores your session on reload. Use **Refresh** to load
 recent updates or **Sign out** to end the session.
@@ -146,8 +147,9 @@ Press Ctrl+C in each terminal to stop the development servers. Run
 After starting the database and API, open [FastAPI docs](http://127.0.0.1:8000/docs)
 in one browser tab. Use **Try it out** and set the `X-Watchdog-Request`
 header to `1` on every POST. Use a test account and a unique password
-of 15–256 characters. Registration and login accept JSON with `email`
-and `password` fields.
+of 8–20 characters. Registration and login accept JSON with `email`
+and `password` fields. The browser checks confirmation locally. Existing
+accounts can still sign in with previously accepted longer passwords.
 
 | Request | Expected result |
 | --- | --- |

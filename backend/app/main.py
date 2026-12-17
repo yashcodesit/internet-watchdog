@@ -23,12 +23,10 @@ async def validation_error(request: Request, exc: RequestValidationError):
             status_code=422, content={"detail": "Invalid channel request"}
         )
     if request.url.path.startswith("/auth/"):
-        return JSONResponse(
-            status_code=422,
-            content={
-                "detail": "Provide a valid email and a password of 15 to 256 characters"
-            },
-        )
+        message = "Provide a valid email and password"
+        if request.url.path.rstrip("/") == "/auth/register":
+            message = "Provide a valid email and a password of 8 to 20 characters"
+        return JSONResponse(status_code=422, content={"detail": message})
     return await request_validation_exception_handler(request, exc)
 
 
