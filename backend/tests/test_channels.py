@@ -43,6 +43,28 @@ async def sign_in(client, email="owner@example.org"):
     ).status_code == 200
 
 
+@pytest.mark.anyio
+async def test_email_works_without_telegram(client, config, monkeypatch):
+    path = "/channels/availability"
+    assert (await client.get(path)).status_code == 401
+    await sign_in(client)
+    config.telegram_bot_token = None
+    assert (await client.get(path)).json() == {"email": True, "telegram": False}
+    send = MagicMock()
+    monkeypatch.setattr(smtp, "send_code", send)
+    assert (
+        await client.post("/channels", headers=HEADER, json=EMAIL)
+    ).status_code == 202
+    code = send.call_args.args[-1]
+    response = await client.post(
+        "/channels/verify", headers=HEADER, json=EMAIL | {"code": code}
+    )
+    assert response.json()["enabled"]
+    assert (await client.get("/channels")).json() == [response.json()]
+    config.smtp_password = None
+    assert (await client.get(path)).json() == {"email": False, "telegram": False}
+
+
 async def start(client):
     response = await client.post("/channels", json=TG, headers=HEADER)
     assert response.status_code == 202

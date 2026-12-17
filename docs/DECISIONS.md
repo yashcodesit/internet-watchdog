@@ -379,3 +379,16 @@ The detail view reads history in pages and displays each event's stored
 rule and evidence. Changing a rule can reset the baseline without
 rewriting earlier events. Use the existing preview endpoint before
 submitting edits and keep the source fixed.
+
+## 024 — Offer account email first and Telegram as an opt-in
+
+Settings shows the signed-in account's email first. A user verifies it
+before receiving any messages from their watches. Telegram opens only
+on request or when a chat is already linked. Each enabled destination
+receives its own copy. Turning off one destination leaves the others
+unchanged. There is no automatic fallback to another provider.
+
+The authenticated availability endpoint returns configuration flags only.
+Those flags do not measure provider health. Keep codes and Telegram
+links in the open dialog and discard them when it closes. The local
+browser integration test directs messages to loopback Mailpit only.
