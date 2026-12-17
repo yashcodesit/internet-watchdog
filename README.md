@@ -36,10 +36,10 @@ conditions are met.
 
 ## Project Status
 
-Stage 3 is complete. A separate Python process runs scheduled checks. It shares
-public source checks across due watches, records matches and queues
-notifications for verified, enabled channels. The catalogue starts empty.
-Notification delivery is planned for Stage 4.
+Stage 4A adds plain-text and HTML alert previews in a local Mailpit inbox.
+The worker shares public source checks, records matches and queues alerts
+for verified, enabled channels. The catalogue starts empty. Automatic
+delivery from the queue is planned for 4C.
 
 ## Run the offline monitoring demo
 
@@ -269,6 +269,29 @@ It deliberately exits the first worker before commit, expires the lease
 in an isolated schema and starts a replacement. The test checks that a
 paused watch waits for resume and each watch gets exactly one event and
 one pending notification, even after another poll of the unchanged file.
+
+## Preview a notification in Mailpit
+
+After creating `.env` and installing backend dependencies as described above,
+run these commands from the repository root. Only Docker and the backend
+environment are needed. Mailpit runs separately from the database.
+
+```powershell
+docker compose up -d --wait mailpit
+Push-Location backend
+try { .\.venv\Scripts\python.exe -m app.notifications.mailpit } finally { Pop-Location }
+```
+
+Open the [local Mailpit inbox](http://127.0.0.1:8025) and select the
+“Results declared” message. Compare its HTML and text views. Both show
+the earlier notice, the announcement, the source link and the fixture's
+UTC observation time. The preview uses the same check sequence as the
+offline demo and sends one message to `preview@example.test` via
+`127.0.0.1:1025`. It never reads or updates the notification outbox.
+
+Stop the optional inbox with `docker compose stop mailpit`. The inbox is
+temporary. To run the template and sender tests without Docker, use
+`backend\.venv\Scripts\python.exe -m pytest backend/tests/test_notifications.py -q`.
 
 ## Verify the local setup
 
