@@ -250,3 +250,7 @@ button:active:not(:disabled) { transform:translateY(1px); }
 .purchase-actions a {background:var(--green);color:white}
 .purchase-actions a:hover {background:#004c41;color:white}
 .purchase-actions button:hover {background:#e5f7f1}
+
+.amazon-links {display:grid;gap:10px;padding:14px;border-radius:12px;background:#f2f6f6}
+.amazon-links a {font-size:13px;line-height:1.5}
+.amazon-links a:hover {text-decoration:underline}

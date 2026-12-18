@@ -10,7 +10,8 @@ for (const width of [390,1440]) {
       if(path==="auth/me") return route.fulfill({json:{id:"user",email:"reader@example.org"}})
       if(path==="shopping/search") {
         expect(route.request().postDataJSON()).toEqual({product:"Samsung S25 256GB",currency:"INR",budget:"75000"})
-        return route.fulfill({json:{configured:true,stores_total:4,stores_checked:3,offers:[
+        return route.fulfill({json:{configured:true,stores_total:4,stores_checked:3,
+          product_links:[{title:"Samsung S25 128GB",store:"Amazon",url:"https://www.amazon.in/dp/B987654321"}],offers:[
           {url,title:"Samsung S25 256GB",price:"75000",direct:true,store:"Flipkart",in_stock:true,checked_at:"2026-01-01T00:00:00Z",history:[{price:"75000",at:"2026-01-01T00:00:00Z"}]},
           {url:amazon,title:"Samsung S25 256GB",price:"75500",direct:true,store:"Amazon",history:[
             {price:"76000",at:"2026-01-01T00:00:00Z"},{price:"75500",at:"2026-01-02T00:00:00Z"}]},
@@ -26,6 +27,9 @@ for (const width of [390,1440]) {
     await page.getByLabel("Maximum price").fill("75000")
     await click("Find products")
     await expect(page.getByText("Exact price")).toBeVisible()
+    await expect(page.getByText("Amazon · Price unavailable")).toBeVisible()
+    await expect(page.getByRole("link",{name:/Samsung S25 128GB/})).toHaveAttribute("href","https://www.amazon.in/dp/B987654321")
+    await expect(page.locator(".amazon-links button")).toHaveCount(0)
     await expect(page.getByRole("link",{name:"Flipkart"})).toHaveAttribute("href",url)
     await expect(page.getByText(/Listed in stock/)).toBeVisible()
     await click("Refresh prices")
@@ -82,10 +86,11 @@ for (const width of [390,1440]) {
     await page.getByLabel("Maximum price").fill("500")
     await click("Find products")
     await expect(page.getByRole("link",{name:"Search Google Shopping"})).toHaveAttribute("href",/Headphones%20under%20INR%20500/)
-    await page.getByLabel("Or compare store links").fill("https://first.example/\nhttps://second.example/\nhttps://blocked.example/")
+    await page.getByLabel("Or compare store links").fill("https://first.example/\nhttps://second.example/\nhttps://blocked.example/\nhttps://www.amazon.in/blocked/dp/B123456789?tag=test")
     await permission.check()
     await click("Compare prices")
     await expect(page.getByText("Unavailable page")).toBeVisible()
+    await expect(page.getByRole("link",{name:/View on Amazon/})).toHaveAttribute("href","https://www.amazon.in/dp/B123456789")
     await expect(page.locator("article").first()).toContainText("Within budget")
     await expect(page.locator("article").nth(1)).toContainText("Above budget")
     expect(await page.getByRole("dialog").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy()

@@ -289,14 +289,22 @@ product pages for in-stock INR offers. Buy links go to those exact pages.
 Smartprix results for Amazon and Flipkart are excluded. Other comparison
 listings use **View offer**. Prices are read on demand and may vary by location.
 
-Amazon India requires [Creators API access](https://affiliate-program.amazon.in/creatorsapi/docs/en-us/get-started/using-curl)
+Without API credentials the app tries Amazon India's public search and up to
+three product pages per query. Selected Galaxy S24 and S25 product IDs are
+also available when discovery fails. Only an in-stock primary offer with
+a matching title and selected ASIN can supply a price. If the price cannot
+be verified, the product link appears separately without a watch or price
+history reading. No matching ID means no direct link. Public pages can be
+blocked or change format.
+
+The optional Amazon Associates integration requires [Creators API access](https://affiliate-program.amazon.in/creatorsapi/docs/en-us/get-started/using-curl)
 and Amazon’s agreement to allow a price tracking site under its
 [participation requirements](https://affiliate-program.amazon.in/help/operating/participation/).
 After approval, set `AMAZON_CLIENT_ID`, `AMAZON_CLIENT_SECRET` (version 3.2),
 `AMAZON_PARTNER_TAG` and `AMAZON_TRACKING_APPROVED=true` in the backend
 `.env` and restart the API. Never commit credentials. Amazon Buy links
 use the returned amazon.in product URL with the matching ASIN and partner tag.
-Without access, the app omits Amazon offers. This integration covers on-demand
+This integration covers on-demand
 shopping results. Scheduled watches still depend on public page access.
 
 Buy opens the listing without placing an order. Above budget, **Set up watch**
