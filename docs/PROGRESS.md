@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated on 2026-12-17. This tracker records current status. The
+Last updated on 2026-12-18. This tracker records current status. The
 [master plan](MASTER_PLAN.md) preserves the original v2 roadmap and checklist.
 
 ## Stage 0 — Foundation and local setup
@@ -281,14 +281,27 @@ provider credentials were used. Frontend lint, build and Ruff passed.
 
 ## Stage 6 — Exam, admission and government notice monitoring
 
-- [ ] **6A** Review candidate sources and record access policies.
+- [x] **6A** Review candidate sources and record access policies.
 - [ ] **6B** Add supported adapters and distinguish announcements from speculation.
 - [ ] **6C** Add exam, year, session and admission filters.
 - [ ] **6D** Verify historical fixtures, layout changes and unrelated notices.
 
-### Next action — 6A
+### 6A verification
 
-Review official candidate sources and create the source registry with
-documented access policies.
+The [notice registry](../backend/app/notice_registry.py) records seven exact
+URLs, including the four original candidates. All seven remain disabled.
+CBSE and NTA notice boards need polling and reuse review. The CBSE results
+and www NTA hosts could not be verified. JEE Main and JoSAA have explicit
+link and reproduction conditions. The PIB press release feed redirected
+even when the www destination was tested directly.
+
+Registry tests check that importing twice preserves operator changes,
+creates no jobs and keeps candidates out of the public catalogue.
+
+### Next action — 6B
+
+Build a notice adapter against synthetic fixtures for CBSE and NTA.
+Distinguish actual declarations from scheduled dates and speculative text.
+Keep live access disabled until the relevant policy issues are resolved.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

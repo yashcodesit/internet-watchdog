@@ -36,12 +36,36 @@ conditions are met.
 
 ## Project Status
 
-Stage 5D includes registration, sign-in and a responsive dashboard.
+Stage 6A adds an operator registry for official notice candidates.
+The dashboard supports registration and sign-in.
 Email is the primary alert channel. Telegram is optional.
 Create, preview and manage watches, filter by status and inspect past matches.
 The monitoring worker shares public checks across watches. A separate
 delivery process sends queued alerts to enabled, verified destinations.
 The source catalogue starts empty.
+
+### Review official notice candidates
+
+The [registry](backend/app/notice_registry.py) documents CBSE, NTA, JEE Main,
+JoSAA and Press Information Bureau endpoints. After database setup and
+migrations, optionally import the records from the repository root.
+
+```powershell
+Push-Location backend
+try { .\.venv\Scripts\python.exe -m app.notice_registry } finally { Pop-Location }
+```
+
+The command only adds missing URLs as disabled rows. It leaves existing
+policies unchanged and makes no requests to publishers. New records stay
+hidden from **New watch**. The three-hour interval is a placeholder.
+Each policy records the exact scope, robots findings, terms, rate guidance,
+redirect restrictions and outstanding issues.
+
+Before enabling any candidate, verify a stable direct URL, polling and
+reuse permissions, publisher limits and adapter behavior on saved examples.
+Record that evidence and the actual interval before setting both
+`access_policy.reviewed` and `enabled` to true. Limit monitoring to public
+announcements. Exclude login forms, roll numbers and personal results.
 
 ## Run the offline monitoring demo
 
