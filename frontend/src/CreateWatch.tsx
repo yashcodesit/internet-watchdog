@@ -8,10 +8,11 @@ const rules = [
   ["text_changed", "Text changes"],
   ["numeric_threshold", "Price reaches a target"],
   ["stock", "Stock availability changes"],
+  ["result_declared", "Exam result declaration published"],
 ] as const
 
 const website: Source = { id: "custom", canonical_url: "", adapter: "html",
-  minimum_interval_seconds: 900, condition_kinds: rules.map(([kind]) => kind) }
+  minimum_interval_seconds: 900, condition_kinds: ["keyword_appears","text_changed","numeric_threshold","stock"] }
 
 function options(source: Source) {
   return rules.filter(([kind]) => source.condition_kinds.includes(kind))
@@ -123,6 +124,7 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
         const draft: WatchDraft = {
           source_id: source.id,
           condition: kind === "keyword_appears" ? { kind, keyword: keyword.trim() }
+            : kind === "result_declared" ? {kind}
             : kind === "numeric_threshold" ? {kind, currency: currency.toUpperCase(), threshold, operator, require_in_stock:requireStock}
             : kind === "stock" ? {kind, in_stock:stock} : { kind: "text_changed" },
           interval_seconds: Number(amount) * unit,

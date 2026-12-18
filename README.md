@@ -36,7 +36,7 @@ conditions are met.
 
 ## Project Status
 
-Stage 6A adds an operator registry for official notice candidates.
+Stage 6B adds offline result declaration detection for two notice layouts.
 The dashboard supports registration and sign-in.
 Email is the primary alert channel. Telegram is optional.
 Create, preview and manage watches, filter by status and inspect past matches.
@@ -66,6 +66,22 @@ reuse permissions, publisher limits and adapter behavior on saved examples.
 Record that evidence and the actual interval before setting both
 `access_policy.reviewed` and `enabled` to true. Limit monitoring to public
 announcements. Exclude login forms, roll numbers and personal results.
+
+### Test result declarations offline
+
+Run `backend\.venv\Scripts\python.exe -m pytest backend/tests/test_notices.py -q`
+from the repository root. The tests simulate CBSE list entries and NTA
+table rows in English. They never contact either publisher or open linked
+documents. The first successful check establishes a baseline. A new
+declaration or a change from a scheduled notice to a declaration can then
+trigger an event. Dates, speculation and unrelated notices do not qualify
+in the test cases.
+
+The `result_declared` rule requires the `official_notice` adapter on a
+reviewed, enabled board. Both boards remain disabled. The parser uses
+headline patterns and has not been verified on live layouts. The registry
+import preserves existing rows, so earlier imports retain their original
+adapter until explicitly updated during operator review.
 
 ## Run the offline monitoring demo
 

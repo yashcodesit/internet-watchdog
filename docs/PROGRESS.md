@@ -282,7 +282,7 @@ provider credentials were used. Frontend lint, build and Ruff passed.
 ## Stage 6 — Exam, admission and government notice monitoring
 
 - [x] **6A** Review candidate sources and record access policies.
-- [ ] **6B** Add supported adapters and distinguish announcements from speculation.
+- [x] **6B** Add supported adapters and distinguish announcements from speculation.
 - [ ] **6C** Add exam, year, session and admission filters.
 - [ ] **6D** Verify historical fixtures, layout changes and unrelated notices.
 
@@ -298,10 +298,17 @@ even when the www destination was tested directly.
 Registry tests check that importing twice preserves operator changes,
 creates no jobs and keeps candidates out of the public catalogue.
 
-### Next action — 6B
+### 6B verification
 
-Build a notice adapter against synthetic fixtures for CBSE and NTA.
-Distinguish actual declarations from scheduled dates and speculative text.
+Synthetic CBSE and NTA boards exercise initial baselines, changed and new
+links, expected dates, speculation, duplicate checks and failed parsing.
+The worker and API restrict the declaration rule to the two configured
+notice boards. The browser test uses a simulated catalogue. No live
+integrations were enabled.
+
+### Next action — 6C
+
+Add exam, year, session and admission filters using offline examples.
 Keep live access disabled until the relevant policy issues are resolved.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
