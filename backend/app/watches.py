@@ -11,6 +11,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import load_only
 
+from app.adapters.notices import BOARDS
 from app.auth import CurrentUser, owned_watch
 from app.database import Database
 from app.evaluator.conditions import AlertPolicy, Condition
@@ -35,6 +36,7 @@ Status = Literal["active", "paused"]
 # The current generic parsers only extract text. Structured adapters can
 # declare additional capabilities here when they are implemented.
 _KINDS = {
+    "official_notice": ("result_declared",),
     "html": ("keyword_appears", "text_changed"),
     "rss": ("keyword_appears", "text_changed"),
 }
@@ -110,6 +112,8 @@ class EventInfo(BaseModel):
 
 
 def _public_source(source: Source) -> SourceInfo | None:
+    if source.adapter == "official_notice" and source.canonical_url not in BOARDS:
+        return None
     if not source.permitted or source.adapter not in _KINDS:
         return None
     try:
@@ -206,6 +210,10 @@ def preview_website(
     draft: WebsiteDraft, user: CurrentUser, db: Database
 ) -> WebsiteDraft:
     draft.url = website_url(draft.url)
+    if draft.condition.kind == "result_declared":
+        raise HTTPException(
+            422, "Result declarations require a supported official notice board."
+        )
     if draft.interval_seconds < MINIMUM:
         raise HTTPException(
             422, "Custom websites require at least 15 minutes between checks."

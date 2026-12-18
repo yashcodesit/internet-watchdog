@@ -113,6 +113,17 @@ for (const width of [390,1440]) {
   })
 }
 
+test("declaration rule stays on approved notice boards", async ({page}) => {
+  const {saves} = await setup(page,[{...sources[0],adapter:"official_notice",condition_kinds:["result_declared"]}])
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByLabel("Alert when")).toHaveValue("result_declared")
+  await dialog.getByRole("button",{name:"Preview rule"}).click()
+  await expect(dialog).toContainText("Exam result declaration published")
+  await dialog.getByRole("button",{name:"Create watch"}).click()
+  await expect(dialog).toHaveCount(0)
+  expect(saves[0].condition).toEqual({kind:"result_declared"})
+})
+
 test("uncertain save cannot be resubmitted in the dialog", async ({page}) => {
   const {saves} = await setup(page, sources, 502)
   await page.getByLabel("Alert when").selectOption("text_changed")

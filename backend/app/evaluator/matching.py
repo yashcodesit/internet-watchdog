@@ -3,7 +3,13 @@ from collections import Counter
 from enum import Enum
 from unicodedata import normalize
 
-from app.evaluator.conditions import Condition, KeywordAppears, NumericThreshold, Stock
+from app.evaluator.conditions import (
+    Condition,
+    KeywordAppears,
+    NumericThreshold,
+    ResultDeclared,
+    Stock,
+)
 from app.schemas.observation import CheckResult, FailedCheck, Item, Observation
 
 _COMPARE = {
@@ -50,6 +56,14 @@ def item_key(item: Item) -> ItemKey:
 
 
 def _evaluate_item(rule: Condition, item: Item, prior: Item | None) -> Outcome:
+    if isinstance(rule, ResultDeclared):
+        if item.notice_status is None or not item.link:
+            return Outcome.UNKNOWN
+        if prior is None:
+            return Outcome.BASELINE
+        return _result(
+            item.notice_status == "declared" and prior.notice_status != "declared"
+        )
     if isinstance(rule, Stock):
         if item.in_stock is None:
             return Outcome.UNKNOWN
@@ -115,14 +129,18 @@ def evaluate_items(
         elif key in prior_by_key and prior_by_key[key] is None:
             outcomes.append(Outcome.UNKNOWN)
         elif (
-            isinstance(rule, KeywordAppears)
+            isinstance(rule, (KeywordAppears, ResultDeclared))
             and key is not None
             and key not in prior_by_key
             and previous_keys == {key[0]}
             and (item.title or item.text)
         ):
-            # A new entry in a consistently keyed feed can introduce a keyword.
-            outcomes.append(_result(_contains(rule, item)))
+            if isinstance(rule, ResultDeclared):
+                outcomes.append(
+                    _result(item.notice_status == "declared" and item.link is not None)
+                )
+            else:
+                outcomes.append(_result(_contains(rule, item)))
         else:
             outcomes.append(_evaluate_item(rule, item, prior_by_key.get(key)))
     return tuple(outcomes)

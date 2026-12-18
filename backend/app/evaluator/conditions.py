@@ -24,6 +24,10 @@ class TextChanged(Rule):
     kind: Literal["text_changed"] = "text_changed"
 
 
+class ResultDeclared(Rule):
+    kind: Literal["result_declared"] = "result_declared"
+
+
 class NumericThreshold(Rule):
     kind: Literal["numeric_threshold"] = "numeric_threshold"
     operator: Literal["lt", "lte", "gt", "gte"]
@@ -44,5 +48,6 @@ class Stock(Rule):
 
 
 Condition = Annotated[
-    KeywordAppears | TextChanged | NumericThreshold | Stock, Field(discriminator="kind")
+    KeywordAppears | TextChanged | ResultDeclared | NumericThreshold | Stock,
+    Field(discriminator="kind"),
 ]

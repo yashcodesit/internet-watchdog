@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.base import SourceAdapter, observe
 from app.adapters.html import HtmlAdapter
+from app.adapters.notices import BOARDS, NoticeAdapter
 from app.adapters.rss import RssAdapter
 from app.fetcher import FetchError, fetch, validate_url
 from app.models import (
@@ -30,7 +31,7 @@ from app.worker.scheduler import Lease, claim_due, complete, host_key, leased_jo
 
 HOST_GAP = timedelta(seconds=2)
 MAX_ATTEMPTS = 5
-ADAPTERS = {"html": HtmlAdapter, "rss": RssAdapter}
+ADAPTERS = {"html": HtmlAdapter, "rss": RssAdapter, "official_notice": NoticeAdapter}
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,10 @@ def claim_batch(db: Session) -> Batch | None:
             str(url) != source.canonical_url
             or str(context.source_url) != source.canonical_url
             or source.adapter not in ADAPTERS
+            or (
+                source.adapter == "official_notice"
+                and source.canonical_url not in BOARDS
+            )
             or not source.permitted
         ):
             raise ValueError

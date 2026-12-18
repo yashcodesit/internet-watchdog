@@ -20,7 +20,7 @@ class Candidate:
     terms: str
     blocker: str
     references: tuple[str, ...] = ()
-    adapter: Literal["html", "rss"] = "html"
+    adapter: Literal["html", "rss", "official_notice"] = "html"
 
 
 WP_RULES = (
@@ -37,6 +37,7 @@ CANDIDATES = (
         "No polling or reuse grant verified for the notice board.",
         "Confirm permission and identify the notice section independently of PDF links.",
         ("https://www.cbse.gov.in/",),
+        adapter="official_notice",
     ),
     Candidate(
         "CBSE results",
@@ -62,6 +63,7 @@ CANDIDATES = (
         "HTTP 404",
         "No automated access or reuse grant verified.",
         "Confirm polling terms and separate exams before routing alerts.",
+        adapter="official_notice",
     ),
     Candidate(
         "JEE Main",

@@ -159,6 +159,35 @@ async def test_catalogue_and_preview_are_read_only(client, db, draft):
     assert db.scalar(select(Job)) is None
 
 
+async def test_declarations_only_on_reviewed_notice_boards(client, db, draft):
+    condition = {"kind": "result_declared"}
+    path = "/watches/preview"
+    request = draft | {"condition": condition}
+    assert (await client.post(path, headers=HEADER, json=request)).status_code == 422
+    board = source(
+        db, adapter="official_notice", canonical_url="https://nta.ac.in/", enabled=False
+    )
+    db.commit()
+    request["source_id"] = str(board.id)
+    assert (await client.post(path, headers=HEADER, json=request)).status_code == 404
+    board.enabled = True
+    db.commit()
+    preview = await client.post(path, headers=HEADER, json=request)
+    assert preview.json()["source"]["condition_kinds"] == ["result_declared"]
+    assert (
+        await client.post("/watches", headers=HEADER, json=request)
+    ).status_code == 201
+    custom = {
+        "condition": condition,
+        "authorized": True,
+        "interval_seconds": 900,
+        "url": "https://example.org/",
+    }
+    assert (
+        await client.post("/websites", headers=HEADER, json=custom)
+    ).status_code == 422
+
+
 async def test_watch_lifecycle(client, db, draft):
     created = await create(client, draft)
     path = "/watches/" + created["id"]

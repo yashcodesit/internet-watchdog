@@ -18,6 +18,7 @@ export type Source = {
 export type WatchDraft = {
   source_id: string
   condition: { kind: "keyword_appears"; keyword: string } | { kind: "text_changed" }
+    | { kind: "result_declared" }
     | { kind: "numeric_threshold"; threshold: string; currency: string; operator: string; require_in_stock: boolean }
     | { kind: "stock"; in_stock: boolean }
   interval_seconds: number
@@ -50,6 +51,7 @@ export type WatchEvent = {
 export function rule({condition}: Pick<Watch, "condition">) {
   if (condition.kind === "keyword_appears") return "Keyword “" + condition.keyword + "”"
   if (condition.kind === "text_changed") return "Text changes"
+  if (condition.kind === "result_declared") return "Exam result declaration published"
   if (condition.kind === "stock") return condition.in_stock ? "Back in stock" : "Out of stock"
   if (condition.kind === "numeric_threshold") {
     const comparison = ({lt:"below", lte:"at or below", gt:"above", gte:"at or above"} as Record<string,string>)[condition.operator ?? "lt"]

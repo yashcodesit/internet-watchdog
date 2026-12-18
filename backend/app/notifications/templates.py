@@ -29,6 +29,8 @@ def _excerpt(value: str, focus: int = 0, limit: int = 320) -> str:
 
 def _headline(event: Event) -> str:
     rule = event.condition
+    if rule.kind == "result_declared":
+        return "Exam result declaration published"
     if isinstance(rule, KeywordAppears):
         return f"Found “{_excerpt(_clean(rule.keyword), limit=80)}”"
     if isinstance(rule, Stock):

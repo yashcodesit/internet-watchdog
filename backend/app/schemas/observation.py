@@ -18,6 +18,7 @@ from pydantic import (
 )
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+NoticeStatus = Literal["declared", "scheduled", "uncertain", "other"]
 
 
 class Item(BaseModel):
@@ -28,6 +29,9 @@ class Item(BaseModel):
     external_id: Text | None = None
     link: HttpUrl | None = None
     title: Text | None = None
+    notice_status: NoticeStatus | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     text: Text | None = None
     published_at: AwareDatetime | None = Field(
         default=None, exclude_if=lambda v: v is None
