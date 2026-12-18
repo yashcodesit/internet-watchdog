@@ -1,13 +1,25 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowUpRight, ChevronDown, Pause, Pencil, Play, RefreshCw, Trash2, X } from "lucide-react"
-import { api, ApiError, rule, type Item, type Watch, type WatchDetails, type WatchEvent } from "./api"
+import { api, ApiError, comparisonLabels, type PageReport, rule, type Item, type Watch, type WatchDetails, type WatchEvent } from "./api"
 import { CreateWatch } from "./CreateWatch"
 import { interval } from "./interval"
 import { PriceChart } from "./PriceChart"
 
 const pageSize = 5
-type Reading = { checked_at: string, message: string }
+type Reading = { checked_at: string, message: string, report?: PageReport }
 export type Verification = Reading & { condition: string }
+
+function Comparison({report,manual}:{report:PageReport;manual?:string}) {
+  return <section className={"page-report "+report.status} aria-live="polite">
+    <small>{manual ? "Manual check · "+timestamp(manual) : "Latest scheduled check"}</small>
+    <h3>{comparisonLabels[report.status]}</h3>
+    {report.status==="baseline" ? <p>{manual ? "Waiting for the first scheduled reading." : "The next successful check will compare against this reading."}</p>
+      : report.status==="failed" || report.status==="unknown" ? <p>Changes could not be verified. The previous reading is preserved.</p>
+      : report.previous_at && <small>Compared with the scheduled reading from {timestamp(report.previous_at)}</small>}
+    {!!report.changes.length && <ul>{report.changes.map((line,i)=><li key={i}>{line}</li>)}</ul>}
+    {!!report.summary.length && <div><strong>Page summary</strong>{report.summary.map((part,i)=><p key={i}>{part}</p>)}</div>}
+  </section>
+}
 
 function Countdown({ until }: { until: string }) {
   const [now, setNow] = useState(() => Date.now())
@@ -115,7 +127,7 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close, 
         api<WatchEvent[]>(path + "/events?limit=" + (pageSize + 1) + "&offset=" + start),
       ])
       setData(details)
-      changed(details.watch)
+      changed({...details.watch, stats:{count:details.check_count, checked_at:details.last_check_at, failed:!!details.last_error,comparison:details.latest_report?.status}})
       setRows(events)
       setOffset(start)
     } catch (err) {
@@ -194,13 +206,14 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close, 
         {data.last_error && <p className="error">Last check failed ({data.last_error.replaceAll("_", " ")}).</p>}
         {data.state === "failed" && <p className="error">This source needs review before checks can restart.</p>}
         <p className="repeat-note">Times shown in {dates.resolvedOptions().timeZone}</p>
+        {data.latest_report && <Comparison report={data.latest_report}/>}
         <div className="manual-check">
           <button className="primary" disabled={busy || !data.source || data.state === "failed"}
             onClick={checkNow}><RefreshCw size={16}/>{checking ? "Checking…" : "Check now"}</button>
           <span className="repeat-note">One-time check. No alerts or changes to your schedule or total.</span>
         </div>
         <div role="status" aria-live="polite">
-          {verification && <p className="verification"><strong>{verification.message}</strong><br/>
+          {verification?.report ? <Comparison report={verification.report} manual={verification.checked_at}/> : verification && <p className="verification"><strong>{verification.message}</strong><br/>
             Manual check · {timestamp(verification.checked_at)}</p>}
         </div>
         {verification && <div className="recent-checks">

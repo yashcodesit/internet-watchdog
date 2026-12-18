@@ -2,6 +2,8 @@ import json
 import re
 from datetime import datetime
 from decimal import Decimal
+from unicodedata import normalize
+from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup, Tag
 from pydantic import HttpUrl
@@ -83,6 +85,60 @@ def _product(soup: BeautifulSoup) -> dict:
     return facts
 
 
+def _page_facts(soup, source_url):
+    facts = {}
+    size = 0
+    base = soup.find("base", href=True)
+    try:
+        origin = urljoin(str(source_url), base["href"]) if base else str(source_url)
+    except ValueError:
+        origin = str(source_url)
+    for tag in soup.select(
+        'meta[name="description" i], a[href], img, video, audio, source[src], input, select, textarea, button'
+    ):
+        if tag.name == "meta":
+            kind, value = "Description", tag.get("content", "")
+        elif tag.name in {"input", "select", "textarea", "button"}:
+            if tag.get("type", "").lower() == "hidden":
+                continue
+            kind = "Control"
+            value = " ".join(
+                [
+                    tag.name,
+                    tag.get("type", ""),
+                    tag.get("aria-label", ""),
+                    tag.get("placeholder", ""),
+                    "disabled" if tag.has_attr("disabled") else "",
+                ]
+            )
+        else:
+            kind = (
+                "Link" if tag.name == "a" else "Image" if tag.name == "img" else "Media"
+            )
+            target = tag.get("href") or tag.get("data-src") or tag.get("src") or ""
+            path = ""
+            if target and not target.startswith("#"):
+                try:
+                    url = urlsplit(urljoin(origin, target))
+                    if (
+                        url.scheme in ("http", "https")
+                        and url.hostname
+                        and not url.username
+                    ):
+                        path = f"{url.scheme}://{url.netloc}{url.path}"
+                except ValueError:
+                    pass
+            label = _text(tag) if kind == "Link" else tag.get("alt")
+            value = " ".join([label or tag.get("aria-label", ""), path])
+        value = normalize("NFC", " ".join(value.split()))
+        if value:
+            size += len(value)
+            if size > 250000 or len(facts.get(kind, ())) >= 3000:
+                raise ParseError("Too many page elements")
+            facts.setdefault(kind, []).append(value)
+    return facts
+
+
 class HtmlAdapter:
     """Read static HTML without running scripts or loading related resources."""
 
@@ -100,6 +156,7 @@ class HtmlAdapter:
         soup = BeautifulSoup(markup, "lxml")
         product = _product(soup)
         _clean(soup)
+        page = _page_facts(soup, source_url) if self.sections else None
         if self.sections and soup.body:
             for block in soup.body.select(
                 "p, li, div, section, article, tr, br, h1, h2, h3, h4, h5, h6"
@@ -112,10 +169,17 @@ class HtmlAdapter:
             )
         else:
             text = _text(soup.body)
+        if (
+            not text
+            and page
+            and any(key in page for key in ("Image", "Media", "Control", "Link"))
+        ):
+            text = "No readable body text"
         if not text:
             return ()
         return (
             Item(
+                page=page,
                 link=source_url,
                 title=_text(soup.title),
                 text=text,

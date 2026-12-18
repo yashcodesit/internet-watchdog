@@ -18,8 +18,8 @@ const events = Array.from({length:6}, (_, i) => ({
   },
 }))
 
-async function openPanel(page, unavailable = false) {
-  let watch = initial
+async function openPanel(page, unavailable = false, report = null) {
+  let watch = report ? {...initial,condition:{kind:"text_changed",include_product:true},stats:{count:17,checked_at:"2026-12-17T10:01:00Z",comparison:report.status}} : initial
   const writes = []
   await page.route("**/api/**", async route => {
     const request = route.request()
@@ -49,7 +49,7 @@ async function openPanel(page, unavailable = false) {
       "auth/me":{id:"user",email:"user@example.org"}, sources:unavailable ? [] : [source], watches:[watch],
       "watches/one/details":{
         watch, source:unavailable ? null : source, state:paused ? "paused" : unavailable ? "unavailable" : "scheduled",
-        check_count:17, last_check_at:"2026-12-17T10:01:00Z", next_check_at:paused || unavailable ? null : "2026-12-17T10:02:30Z",
+        latest_report:report, check_count:17, last_check_at:"2026-12-17T10:01:00Z", next_check_at:paused || unavailable ? null : "2026-12-17T10:02:30Z",
       },
     }
     return route.fulfill({json:responses[path]})
@@ -58,6 +58,16 @@ async function openPanel(page, unavailable = false) {
   await page.getByRole("button",{name:/Details for/}).click()
   return writes
 }
+
+test("show the latest comparison even when no alert fired",async ({page})=>{
+  await page.setViewportSize({width:390,height:850})
+  await openPanel(page,false,{status:"unchanged",summary:["Admissions","Link count · 2"],changes:[],previous_at:"2026-12-17T10:00:00Z"})
+  const panel=page.getByRole("dialog")
+  await expect(panel.getByRole("heading",{name:"No changes"})).toBeVisible()
+  await expect(panel.getByText(/Compared with the scheduled reading/)).toBeVisible()
+  await expect(panel.getByText("Link count · 2")).toBeVisible()
+  await expect(page.locator(".monitor-reading")).toContainText("No changes")
+})
 
 for (const width of [1440,390]) {
   test("history and controls at " + width, async ({page},info) => {

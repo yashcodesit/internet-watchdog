@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { createRoot } from "react-dom/client"
-import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, Radar } from "lucide-react"
+import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail, Radar } from "lucide-react"
 import "@fontsource-variable/manrope/index.css"
 import { api, ApiError, type Account } from "./api"
 import { Dashboard } from "./Dashboard"
+import { Landing } from "./Landing"
 import "./style.css"
+import "./design.css"
 
 function Brand() {
-  return <div className="brand"><Radar size={32} aria-hidden />Internet Watchdog</div>
+  return <button className="brand" onClick={()=>{location.hash="home"}} aria-label="Internet Watchdog home"><Radar size={32} aria-hidden />Internet Watchdog</button>
 }
 
 function PasswordField({ register, confirm = false, busy }: { register: boolean; confirm?: boolean; busy: boolean }) {
@@ -29,8 +31,7 @@ function PasswordField({ register, confirm = false, busy }: { register: boolean;
   </>
 }
 
-function Access({ onLogin, notice }: { onLogin: (user: Account) => void; notice: string }) {
-  const [register, setRegister] = useState(false)
+function Access({ onLogin, notice, register }: { onLogin: (user: Account) => void; notice: string; register:boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(notice)
   const [email, setEmail] = useState("")
@@ -65,7 +66,7 @@ function Access({ onLogin, notice }: { onLogin: (user: Account) => void; notice:
       }
       onLogin(await api<Account>("/auth/login", credentials))
     } catch (err) {
-      if (created) setRegister(false)
+      if (created) location.hash="login"
       setError((created ? "Account created. Sign in to continue. " : "") +
         (err instanceof ApiError ? err.message : "Please try again."))
     } finally {
@@ -74,17 +75,14 @@ function Access({ onLogin, notice }: { onLogin: (user: Account) => void; notice:
   }
 
   return <main className="access">
-    <section className="coast">
+    <div className="access-top">
       <Brand />
-      <div className="intro">
-        <h1>Keep watch.<br /><span>Stay ahead.</span></h1>
-        <p>Track the pages that matter to you and get notified when something changes.</p>
-      </div>
-    </section>
+      <button onClick={()=>{location.hash="home"}}><ArrowLeft size={16}/>Back home</button>
+    </div>
     <section className="form-area">
       <form onSubmit={submit} onInput={() => setError("")}>
-        <h2>{register ? "Create your account" : "Welcome back"}</h2>
-        <p>{register ? "Start monitoring the web in one place." : "Sign in to manage your watches."}</p>
+        <h1>{register ? "Create your account" : "Welcome back"}</h1>
+        <p>{register ? "Save searches and get alerts when pages change." : "Sign in to your dashboard."}</p>
         <label htmlFor="email">Email address</label>
         <div className="field"><Mail aria-hidden size={19}/>
           <input id="email" type="email" autoComplete="username" placeholder="you@example.com"
@@ -98,7 +96,7 @@ function Access({ onLogin, notice }: { onLogin: (user: Account) => void; notice:
         </button>
         <div className="switch">{register ? "Already have an account?" : "New to Internet Watchdog?"}{" "}
           <button type="button" disabled={busy} onClick={() => {
-            setRegister(!register); setError("")
+            location.hash=register ? "login" : "register"; setError("")
           }}>{register ? "Sign in" : "Create account"}</button>
         </div>
       </form>
@@ -108,20 +106,42 @@ function Access({ onLogin, notice }: { onLogin: (user: Account) => void; notice:
 
 function App() {
   const [user, setUser] = useState<Account | null>()
+  const [page,setPage]=useState(location.hash.slice(1))
   const [notice, setNotice] = useState("")
   const signedOut = useCallback((message = "") => {
     setUser(null)
     setNotice(message)
+    location.replace("#login")
   }, [])
 
   useEffect(() => {
-    api<Account>("/auth/me").then(setUser).catch(err =>
-      signedOut(err.status === 401 ? "" : err.message))
+    function navigate() {
+      setPage(location.hash.slice(1))
+      window.scrollTo(0,0)
+    }
+    window.addEventListener("hashchange",navigate)
+    api<Account>("/auth/me").then(setUser).catch(err => {
+      if(err.status===401) setUser(null)
+      else signedOut(err.message)
+    })
+    return ()=>window.removeEventListener("hashchange",navigate)
   }, [signedOut])
 
+  const view = page==="monitors" || page==="searches" ? page : "dashboard"
+  const home = page==="home" || (!user && !page)
+  useEffect(()=>{
+    const title = home ? "Home" : user ? {dashboard:"Dashboard",monitors:"Monitors",searches:"Search history"}[view]
+      : page==="register" ? "Create account" : "Sign in"
+    document.title=title+" · Internet Watchdog"
+  },[page,home,user,view])
   if (user === undefined) return <main className="loading" role="status">Checking your session…</main>
-  if (!user) return <Access onLogin={setUser} notice={notice}/>
-  return <Dashboard account={user} brand={<Brand/>} signedOut={signedOut}/>
+  if (home) return <Landing brand={<Brand/>} signedIn={!!user}/>
+  if (!user) return <Access register={page==="register"} onLogin={account=>{
+    setUser(account)
+    setNotice("")
+    location.replace("#dashboard")
+  }} notice={notice}/>
+  return <Dashboard view={view} account={user} brand={<Brand/>} signedOut={signedOut}/>
 }
 
 createRoot(document.getElementById("root")!).render(<App />)

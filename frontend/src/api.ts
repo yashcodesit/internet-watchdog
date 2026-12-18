@@ -1,6 +1,17 @@
 export type Account = { id: string; email: string }
 type NoticeFilters = { exam?: string | null; year?: number | null; session?: number | null }
+export const comparisonLabels = {
+  baseline:"First reading", changed:"Changes detected", unchanged:"No changes",
+  failed:"Check failed", unknown:"Unable to compare",
+}
+export type PageReport = {
+  status:keyof typeof comparisonLabels
+  summary:string[]
+  changes:string[]
+  previous_at:string|null
+}
 export type Watch = {
+  stats?: {count:number; checked_at:string|null; failed:boolean; comparison?: PageReport["status"] | null}
   id: string
   source_id: string
   status: "active" | "paused"
@@ -32,6 +43,7 @@ export type WatchDetails = {
   state: "scheduled" | "checking" | "retrying" | "paused" | "failed" | "unavailable" | "unscheduled"
   last_check_at: string | null
   check_count: number
+  latest_report?: PageReport | null
   product_status?: string | null
   price_history?: import("./PriceChart").PricePoint[]
   last_error: string | null

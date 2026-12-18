@@ -63,6 +63,24 @@ def test_website_summary_ignores_code_and_reports_real_changes():
     assert edited.changes == ["Updated · Deadline Monday → Deadline Tuesday"]
 
 
+def test_page_assets_and_controls():
+    monitor = Monitor(WATCH, SOURCE, TextChanged())
+
+    def read(i, body):
+        return monitor.process(observe(PublicPageAdapter(), context(i), body)).events
+
+    assert not read(
+        0,
+        b'<a href="/old?token=hidden">Download</a><img src="a.png"><button>Order</button>',
+    )
+    (event,) = read(
+        1,
+        b'<a href="/new">Download</a><img src="b.png"><button disabled>Order</button>',
+    )
+    assert {c.split(" · ")[0] for c in event.changes} == {"Control", "Image", "Link"}
+    assert "hidden" not in event.model_dump_json()
+
+
 def test_public_json_summary_and_offer_changes():
     monitor = Monitor(WATCH, SOURCE, TextChanged())
 

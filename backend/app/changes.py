@@ -70,6 +70,33 @@ def describe(before: Item, after: Item, include_product: bool) -> list[str]:
         changes.append(
             "Availability · " + ("Back in stock" if after.in_stock else "Out of stock")
         )
+    if before.page is not None and after.page is not None:
+        if include_product:
+            for label, a, b in (
+                ("Price", before.value, after.value),
+                ("Availability", before.in_stock, after.in_stock),
+            ):
+                if (a is None) != (b is None):
+                    changes.append(
+                        f"{label} no longer listed"
+                        if b is None
+                        else f"{label} now listed"
+                    )
+        for category in sorted(before.page.keys() | after.page.keys()):
+            left, right = before.page.get(category, ()), after.page.get(category, ())
+            if left == right:
+                continue
+            lost, found = Counter(left) - Counter(right), Counter(right) - Counter(left)
+            if lost.total() == found.total() == 1:
+                changes.append(_revision(category, next(iter(lost)), next(iter(found))))
+            elif not lost and not found:
+                changes.append(f"{category} order changed")
+            else:
+                for action, entries in (("added", found), ("removed", lost)):
+                    if entries:
+                        changes.append(
+                            f"{category} {action} ({entries.total()}) · {_clip(next(iter(entries)))}"
+                        )
     old, new = _clean(before.text), _clean(after.text)
     if old == new:
         return changes
@@ -108,3 +135,42 @@ def describe(before: Item, after: Item, include_product: bool) -> list[str]:
                     break
                 changes.append(f"{label} · {_clip(part)}")
     return changes
+
+
+def page_report(previous, item: Item | None, outcome, include_product: bool) -> dict:
+    status = (
+        {
+            "match": "changed",
+            "no_match": "unchanged",
+            "baseline": "baseline",
+            "unknown": "unknown",
+        }[outcome.value]
+        if outcome
+        else "failed"
+    )
+    parts = []
+    if item:
+        page = item.page or {}
+        for value in (
+            item.title,
+            next(iter(page.get("Description", ())), None),
+            item.text,
+        ):
+            if value and _clip(_clean(value)) not in parts:
+                parts.append(_clip(_clean(value)))
+        for key in ("Link", "Image", "Media", "Control"):
+            if key in page:
+                parts.append(f"{key} count · {len(page[key])}")
+        if include_product:
+            if item.value is not None:
+                parts.append(f"Price · {item.currency or ''} {item.value}")
+            if item.in_stock is not None:
+                parts.append("In stock" if item.in_stock else "Out of stock")
+    return {
+        "status": status,
+        "summary": parts,
+        "previous_at": previous.observed_at.isoformat() if previous else None,
+        "changes": describe(previous.item, item, include_product)
+        if previous and item and status == "changed"
+        else [],
+    }

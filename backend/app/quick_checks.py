@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.adapters.base import ParseError
 from app.adapters.html import HtmlAdapter
 from app.auth import CurrentUser
-from app.changes import describe
+from app.changes import describe, page_report
 from app.database import Database, settings
 from app.evaluator.conditions import (
     Condition,
@@ -155,10 +155,12 @@ def check_now(watch: OwnedWatch, db: Database):
         raise HTTPException(429, "Too many checks. Try again later.")
     rule = _info(watch, source_id).condition
     prior = ()
+    entries = ()
     if isinstance(rule, TextChanged):
         state = db.get(WatchState, (watch.id, source_id))
         if state and state.baseline:
-            prior = tuple(b.item for b in Snapshot.model_validate(state.baseline).items)
+            entries = Snapshot.model_validate(state.baseline).items
+            prior = tuple(b.item for b in entries)
     url = info.canonical_url
     custom = source.custom
     context = CheckContext(source_id=source_id, source_url=url, fetched_at=now)
@@ -179,7 +181,16 @@ def check_now(watch: OwnedWatch, db: Database):
         raise HTTPException(
             422, "Couldn’t read this source right now. Try again later."
         )
+    report = {}
+    if custom and isinstance(rule, TextChanged):
+        report["report"] = page_report(
+            entries[0] if entries else None,
+            result.check.items[0],
+            evaluate_items(rule, result.check.items, prior)[0],
+            rule.include_product,
+        )
     return {
+        **report,
         "checked_at": checked_at,
         "message": _verification(rule, result.check.items, prior),
     }

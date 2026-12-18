@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.changes import page_report
 from app.evaluator.conditions import AlertPolicy, Condition
 from app.evaluator.matching import Outcome
 from app.models import (
@@ -93,12 +94,20 @@ def process_check(db: Session, watch_id: UUID, check: CheckResult) -> Decision:
         last_check=last_check,
         **policy.model_dump(),
     )
+    prior = monitor.snapshot().items
     decision = monitor.process(check)
     if decision.skipped == "stale":
         return decision
 
     state.last_processed_observation_id = _record_observation(db, check)
     state.check_count += 1
+    if source.custom and monitor.rule.kind == "text_changed":
+        state.latest_report = page_report(
+            prior[0] if prior else None,
+            check.items[0] if isinstance(check, Observation) else None,
+            decision.outcomes[0] if decision.outcomes else None,
+            monitor.rule.include_product,
+        )
     if isinstance(check, Observation):
         if (
             watch.condition_json["kind"] in {"numeric_threshold", "stock"}
