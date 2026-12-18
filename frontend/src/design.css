@@ -245,4 +245,8 @@ button:active:not(:disabled) { transform:translateY(1px); }
 .store-offer .offer-heading strong {font-size:1.35rem;letter-spacing:-.04em}
 .store-offer b {color:#006951}
 .store-offer .over-budget {color:#975212}
-.store-offer button {border-top:1px solid var(--line);padding-top:10px;margin-top:4px;text-align:left}
+.purchase-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.purchase-actions a,.purchase-actions button {display:flex;align-items:center;justify-content:center;gap:5px;padding:10px 16px;border-radius:10px;border:1px solid var(--green);font-size:14px;text-decoration:none}
+.purchase-actions a {background:var(--green);color:white}
+.purchase-actions a:hover {background:#004c41;color:white}
+.purchase-actions button:hover {background:#e5f7f1}

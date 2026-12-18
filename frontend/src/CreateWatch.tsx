@@ -20,7 +20,7 @@ function options(source: Source) {
 }
 
 type Props = {
-  prefill?: {url:string; condition:Watch["condition"]}
+  prefill?: import("./QuickCheck").Preset
   existing?: Watch
   accountId: string
   sources: Source[]
@@ -184,6 +184,7 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
           {available.map(s => <option key={s.id} value={s.id}>{s.canonical_url || "Custom website"}</option>)}
         </select>
         {custom && <>
+          {prefill?.listing && <a className="search-external" href={prefill.listing.url} target="_blank" rel="noreferrer">Open offer · {prefill.listing.title} ↗</a>}
           <label htmlFor="watch-url">Website URL</label>
           <input id="watch-url" type="url" required maxLength={2048} placeholder="https://example.org/notices"
             value={url} onChange={e => setUrl(e.target.value)}/>

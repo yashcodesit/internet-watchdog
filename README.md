@@ -280,7 +280,18 @@ For product discovery, enter a model name without links. **Find products**
 and **Refresh prices** request current listings. Without a provider key,
 INR searches send the product name to the public WooCommerce Store APIs at
 maxstores.in, sevensense.in, www.designinfo.in and neuralsystemsindia.com.
-The budget stays local. Results show the nearest matching in-stock listing
+They also match the name against Croma and Smartprix catalogue URLs, cached
+for six hours. Selected categories include phones, laptops, TV and audio.
+Each search reads up to three matching product pages from each index. Croma
+coverage also includes selected SKU links where its index only lists product
+families. Amazon, Flipkart and other marketplace listings depend on Smartprix
+coverage. Buy links for those listings use Smartprix redirects. Prices are
+read on demand and may lag the retailer or depend on delivery location.
+Buy opens the listing without placing an order. Above budget, **Set up watch**
+also opens a price alert form. For indirect links, paste the final retailer
+URL. Scheduled checks require public, accessible structured offers. Some retailers including Croma may block the scheduled reader even when search returns a price.
+
+The budget stays local. Results show the nearest matching listing
 from each responding seller first, followed by additional variants. Retailers
 may cache listings. Confirm the exact model and checkout price on their sites.
 A search with no fresh matches falls back to clearly marked saved readings
@@ -290,7 +301,7 @@ environment and restart the API. This sends the product query and market
 to [SerpApi](https://serpapi.com/google-shopping-api) and can consume paid
 quota. Configure provider spending controls first. Searches are limited
 to three per account and twelve total per minute per API process.
-The app shows the ten closest offers and includes the nearest on each side
+The app includes the ten closest offers, additional sellers up to 20 offers, and the nearest on each side
 if either would otherwise be missing. A merchant URL prefills the watch.
 For a Google Shopping link, open the offer and paste the final store URL.
 Only confirmed watches run scheduled checks.

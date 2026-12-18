@@ -34,7 +34,7 @@ for(const width of [390,1440]) {
     await expect(page.getByLabel("Product name, model or link")).toHaveValue("Galaxy S25")
     await page.getByLabel("Maximum price").fill("75000")
     await button(/^Find products$/).click()
-    await expect(page.getByText(/No matching in-stock listings/)).toBeVisible()
+    await expect(page.getByText(/No matching prices/)).toBeVisible()
     await button("Close").click()
     await expect(button(/^Galaxy S25/)).toBeVisible()
     await page.reload()

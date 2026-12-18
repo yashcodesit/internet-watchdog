@@ -49,12 +49,25 @@ def _published_at(soup: BeautifulSoup) -> datetime | None:
     return None
 
 
-def _product(soup: BeautifulSoup) -> dict:
+def croma_json(raw: str):
+    # Croma descriptions contain literal newlines and some blocks end in an extra brace.
+    text = raw.strip()
+    obj, end = json.JSONDecoder(strict=False, parse_float=Decimal).raw_decode(text)
+    if text[end:].strip() not in ("", "}"):
+        raise ValueError("Unexpected product data")
+    return obj
+
+
+def _product(soup: BeautifulSoup, croma=False) -> dict:
     """Only accept a single unambiguous Product with one direct Schema.org Offer."""
     products = []
     for script in soup.find_all("script", type="application/ld+json"):
         try:
-            data = json.loads(script.get_text(), parse_float=Decimal)
+            data = (
+                croma_json(script.get_text())
+                if croma
+                else json.loads(script.get_text(), parse_float=Decimal)
+            )
         except (ValueError, RecursionError):
             return {}
         for node in data if isinstance(data, list) else [data]:
@@ -154,7 +167,7 @@ class HtmlAdapter:
         if "\x00" in markup or not re.search(r"<[a-zA-Z][^<>]*>", markup):
             raise ParseError("Expected HTML markup")
         soup = BeautifulSoup(markup, "lxml")
-        product = _product(soup)
+        product = _product(soup, source_url.host == "www.croma.com")
         _clean(soup)
         page = _page_facts(soup, source_url) if self.sections else None
         if self.sections and soup.body:
