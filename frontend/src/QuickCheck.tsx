@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { ArrowUpRight, Globe2, Search, ShoppingBag, X } from "lucide-react"
+import { ArrowUpRight, Globe2, Image, Search, ShoppingBag, X } from "lucide-react"
+import { ImageSearch } from "./ImageSearch"
 import { api, ApiError, type Account, type Watch } from "./api"
 import { PriceChart, type PricePoint } from "./PriceChart"
 
@@ -11,7 +12,8 @@ type Props = {accountId:string; close:()=>void; signedOut:(message:string)=>void
 export function QuickCheck({accountId,close,signedOut,watch}:Props) {
   const modal = useRef<HTMLDialogElement>(null)
   const output = useRef<HTMLDivElement>(null)
-  const [shopping,setShopping] = useState(false)
+  const [mode,setMode] = useState<"keyword"|"product"|"image">("keyword")
+  const shopping = mode === "product"
   const [query,setQuery] = useState("")
   const [links,setLinks] = useState("")
   const [budget,setBudget] = useState("")
@@ -34,10 +36,10 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
     return (delta > 0 ? "Above budget by " : "Within budget · Save ") + money(String(Math.abs(delta)/100))
   }
   function clear() { setResults([]); setSearch(undefined); setError("") }
-  function switchMode(product:boolean) {
-    if (product === shopping) return
-    setShopping(product)
-    setQuery("")
+  function switchMode(next:typeof mode, term="") {
+    if (next === mode) return
+    setMode(next)
+    setQuery(term)
     setLinks("")
     setPermission(false)
     clear()
@@ -88,12 +90,14 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
   return <dialog className="composer quick" ref={modal} aria-labelledby="quick-title" onCancel={close}>
     <div className="heading"><h2 id="quick-title">Quick check</h2>
       <button type="button" aria-label="Close" onClick={close}><X size={20}/></button></div>
+    <div className="quick-modes" role="group" aria-label="Search type">
+      <button disabled={busy} type="button" aria-pressed={mode==="keyword"} onClick={() => switchMode("keyword")}><Globe2 size={17}/>Keyword</button>
+      <button disabled={busy} type="button" aria-pressed={shopping} onClick={() => switchMode("product")}><ShoppingBag size={17}/>Product price</button>
+      <button disabled={busy} type="button" aria-pressed={mode==="image"} onClick={() => switchMode("image")}><Image size={17}/>Image</button>
+    </div>
+    {mode==="image" ? <ImageSearch onProduct={term=>switchMode("product",term)} /> : <>
     <form onSubmit={submit} onChange={clear}>
       <fieldset disabled={busy}>
-        <div className="quick-modes">
-          <button type="button" aria-pressed={!shopping} onClick={() => switchMode(false)}><Globe2 size={16}/>Keyword</button>
-          <button type="button" aria-pressed={shopping} onClick={() => switchMode(true)}><ShoppingBag size={16}/>Product price</button>
-        </div>
         {!shopping ? <>
           <label htmlFor="quick-url">Website URL</label>
           <input id="quick-url" type="url" required maxLength={2048} value={links} placeholder="https://example.org/notices"
@@ -101,6 +105,7 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
           <label htmlFor="quick-term">Keyword or phrase</label>
           <input id="quick-term" required value={query} placeholder="Results declared" onChange={e => setQuery(e.target.value)}/>
           <small>Searches the current page title and static text, ignoring capitalization.</small>
+          {query.trim() && <a className="search-external" href={"https://www.google.com/search?q="+encodeURIComponent(query.trim())} target="_blank" rel="noreferrer">Search the web for this phrase <ArrowUpRight size={14}/></a>}
         </> : <>
           <label htmlFor="quick-product">Product name, model or link</label>
           <input id="quick-product" maxLength={2048} value={query} placeholder="e.g. Sony WH-1000XM5" onChange={e => {setQuery(e.target.value);setPermission(false)}}/>
@@ -148,5 +153,6 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
         </>}
       </article>)}
     </div>
+    </>}
   </dialog>
 }

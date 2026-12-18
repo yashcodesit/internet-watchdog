@@ -226,11 +226,24 @@ accounts can still sign in with previously accepted longer passwords.
 Use the same host throughout. Browser clients on the Vite server can use
 `/api/auth/...` through its proxy. Only loopback development supports HTTP.
 
-## Check a page or compare prices
+## Search by keyword, product or image
 
 Sign in and select **Quick check**. Choose **Keyword**, paste a public
 HTTPS link and enter a phrase. **Check now** tests the current title and
 static text. A scheduled keyword watch alerts on a new appearance.
+You can also open a web search for the phrase without submitting the page.
+
+Choose **Image** to search Wikimedia Commons by description. The browser
+sends the description directly to Commons and displays up to 12 matches.
+Open the file page to check attribution and licensing. **Check product
+prices** copies your description into the product form for editing.
+
+For reverse image search, paste a public HTTPS image URL without private
+parameters and open **Google Lens**, or follow the photo link to Google
+Images and select its camera to upload a file there. Google receives the
+image or URL. Watchdog does not store photos or schedule image searches.
+Run the optional live thumbnail check with `TEST_COMMONS=1` in the
+environment when running the frontend browser tests.
 
 Under **Product price**, enter your desired price in INR, USD or GBP.
 An exact match comes first, followed by the closest prices on either side.
