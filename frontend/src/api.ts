@@ -77,7 +77,7 @@ export async function api<T>(path: string, payload?: object, method: "POST" | "P
   try {
     response = await fetch("/api" + path, {
       credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(
-        path === "/websites/check" ? 40000 : path === "/shopping/search" ? 20000 : 12000),
+        path.endsWith("/check") ? 40000 : path === "/shopping/search" ? 20000 : 12000),
       ...((payload || method === "DELETE") && {
         method,
         headers: { "Content-Type": "application/json", "X-Watchdog-Request": "1" },
@@ -90,7 +90,7 @@ export async function api<T>(path: string, payload?: object, method: "POST" | "P
   if (response.status === 204) return undefined as T
   const result = await response.json().catch(() => null)
   if (!response.ok || result === null) {
-    const message = response.status === 429 ? "Too many attempts. Wait a minute and try again."
+    const message = response.status === 429 && !path.startsWith("/watches/") ? "Too many attempts. Wait a minute and try again."
       : response.status < 500 && typeof result?.detail === "string" ? result.detail
       : "The service is unavailable. Please try again."
     throw new ApiError(response.status, message)

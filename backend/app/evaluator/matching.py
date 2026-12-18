@@ -77,7 +77,7 @@ def _exam_year(match: re.Match[str]) -> str:
     return following if end in (following, following[-2:]) else match.group()
 
 
-def _matches_notice(rule: NoticeRule, item: Item) -> bool:
+def matches_notice(rule: NoticeRule, item: Item) -> bool:
     status = "declared" if rule.kind == "result_declared" else "admission_open"
     if item.notice_status != status or not item.link or not item.title:
         return False
@@ -116,7 +116,7 @@ def _evaluate_item(rule: Condition, item: Item, prior: Item | None) -> Outcome:
             return Outcome.UNKNOWN
         if prior is None:
             return Outcome.BASELINE
-        return _result(_matches_notice(rule, item) and not _matches_notice(rule, prior))
+        return _result(matches_notice(rule, item) and not matches_notice(rule, prior))
     if isinstance(rule, Stock):
         if item.in_stock is None:
             return Outcome.UNKNOWN
@@ -191,7 +191,7 @@ def evaluate_items(
             and (item.title or item.text)
         ):
             if isinstance(rule, NoticeRule):
-                outcomes.append(_result(_matches_notice(rule, item)))
+                outcomes.append(_result(matches_notice(rule, item)))
             else:
                 outcomes.append(_result(contains_keyword(rule, item)))
         else:

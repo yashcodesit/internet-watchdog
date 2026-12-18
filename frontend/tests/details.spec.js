@@ -25,6 +25,10 @@ async function openPanel(page, unavailable = false) {
     const path = request.url().split("/api/")[1]
     if (request.method() !== "GET") {
       expect(request.headers()["x-watchdog-request"]).toBe("1")
+      if (path === "watches/one/check") {
+        expect(request.method()).toBe("POST")
+        return route.fulfill({json:{message:"Keyword found",checked_at:"2026-12-17T10:02:00Z"}})
+      }
       if (path === "watches/preview") return route.fulfill({json:{ ...request.postDataJSON(),source }})
       expect(path).toBe("watches/one")
       writes.push(request.method())
@@ -60,6 +64,9 @@ for (const width of [1440,390]) {
     const panel = page.getByRole("dialog",{name:"Watch details"})
     await expect(panel.getByText("Total checks").locator("+ dd")).toHaveText("17")
     const click = name => page.getByRole("button",{name,exact:true}).click()
+    await click("Check now")
+    await expect(panel.getByText("Keyword found")).toBeVisible()
+    await expect(panel.getByText("Total checks").locator("+ dd")).toHaveText("17")
     await expect(panel.locator("time").first()).toHaveAttribute("datetime","2026-12-17T10:01:00Z")
     await expect(panel.locator("time").nth(1)).toHaveAttribute("datetime","2026-12-17T10:02:30Z")
     await panel.locator("summary").first().click()
@@ -94,6 +101,7 @@ for (const width of [1440,390]) {
 
 test("unavailable sources can be paused but not resumed or edited",async ({page}) => {
   await openPanel(page,true)
+  await expect(page.getByRole("button",{name:"Check now"})).toBeDisabled()
   await expect(page.getByRole("button",{name:"Edit",exact:true})).toBeDisabled()
   await page.getByRole("button",{name:"Pause",exact:true}).click()
   await expect(page.getByRole("button",{name:"Resume"})).toBeDisabled()

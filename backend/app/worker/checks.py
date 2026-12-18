@@ -139,11 +139,16 @@ def claim_batch(db: Session) -> Batch | None:
 
 
 async def fetch_batch(batch: Batch) -> Result:
+    return await fetch_result(batch.context, batch.adapter, batch.custom)
+
+
+async def fetch_result(
+    context: CheckContext, adapter: SourceAdapter, custom: bool
+) -> Result:
     """Custom pages also require a same-host robots check. Never follow redirects."""
-    context = batch.context
     url = str(context.source_url)
     try:
-        if batch.custom:
+        if custom:
             await check_robots(url)
         document = await fetch(
             url, allowed_urls=frozenset({url}), follow_redirects=False
@@ -163,7 +168,7 @@ async def fetch_batch(batch: Batch) -> Result:
         )
         code = f"http_{exc.status}" if exc.code == "http" else exc.code
         return Result(check, code, transient, exc.retry_after)
-    check = observe(batch.adapter, context, document.body)
+    check = observe(adapter, context, document.body)
     if isinstance(check, FailedCheck):
         return Result(check, check.reason, transient=True)
     return Result(check)
