@@ -7,9 +7,12 @@ import io
 import json
 import re
 import zlib
+from collections import OrderedDict
 from datetime import UTC, datetime
 from decimal import Decimal
+from threading import Lock
 from time import monotonic
+from unicodedata import normalize
 
 import httpx
 from bs4 import BeautifulSoup, SoupStrainer
@@ -40,23 +43,81 @@ ACCESSORIES = {
     "refurbished",
     "renewed",
     "used",
+    "sleeve",
+    "sleeves",
+    "covers",
+    "cases",
+    "pouch",
+    "keyboard",
+    "stand",
+    "holder",
+    "strap",
+    "guards",
+    "skins",
 }
 
 
 def tokens(value):
-    return set(
-        re.findall(r"[^\W_]+", re.sub(r"(\d)\s+(gb|tb)\b", r"\1\2", value.casefold()))
+    # Match punctuation and spacing variations without matching 170 to 1700.
+    value = normalize("NFKC", value).casefold()
+    value = re.sub(
+        r"(?<=\d)\s*[- ]?\s*(gb|tb|mb|mah|ml|kg|hz|cm|mm|inch|litres?|liters?)\b",
+        r"\1",
+        value,
+    )
+    words = re.findall(r"[^\W_]+", value)
+    return set(words)
+
+
+def model_parts(value):
+    return re.findall(
+        r"[a-z]+|[0-9]+|[^\W_a-z0-9]+", normalize("NFKC", value).casefold()
     )
 
 
 def matches(product, title):
     wanted, actual = tokens(product), tokens(title)
-    if not wanted or not wanted <= actual:
+    if not wanted:
         return False
-    if (actual & ACCESSORIES) - wanted and not (wanted & ACCESSORIES):
-        return False
-    if re.search(r"\bs\d{2}\b", product, re.I):
-        for name in ("ultra", "plus", "fe"):
+    if not wanted <= actual:
+        # e.g. WH-1000XM5, WH1000XM5 and WH 1000 XM5.
+        parts = model_parts(title)
+        for word in wanted - actual:
+            elements = model_parts(word)
+            if not any(
+                parts[i : i + len(elements)] == elements for i in range(len(parts))
+            ):
+                return False
+    # A requested accessory is a valid product. Reject unrelated add-ons
+    # marketed "for" a model, while allowing e.g. headphones with a case.
+    if not wanted & ACCESSORIES:
+        if {"refurbished", "renewed", "used"} & actual:
+            return False
+        head = re.split(r"\b(?:with|includes?)\b|\|", title, maxsplit=1, flags=re.I)[0]
+        if (
+            {
+                "sleeve",
+                "sleeves",
+                "cover",
+                "covers",
+                "case",
+                "cases",
+                "protector",
+                "pouch",
+            }
+            & actual
+        ) and not re.search(r"\bwith\b", title, re.I):
+            return False
+        if (
+            tokens(head) & (ACCESSORIES - {"screen", "glass", "adapter"})
+        ) and re.search(
+            r"\b(?:for|compatible|cases?|covers?|protector|replacement|guards?|skins?|cable|sleeves?|pouch|strap|holder)\b",
+            head,
+            re.I,
+        ):
+            return False
+    if re.search(r"\bs\d{2}\b|\biphone\s*\d+", product, re.I):
+        for name in ("ultra", "plus", "fe", "pro", "max", "mini"):
             if (name in actual) != (name in wanted):
                 return False
         if bool(re.search(r"s\d{2}\+", product, re.I)) != bool(
@@ -64,6 +125,35 @@ def matches(product, title):
         ):
             return False
     return True
+
+
+# Only public listing identities are retained between searches. Always
+# retrieve a new price, including on refresh after a catalogue outage.
+_known = OrderedDict()
+_lock = Lock()
+
+
+def remembered(owner, store, product, discovered):
+    if owner is None:
+        return discovered
+    key = (owner, store, tuple(sorted(tokens(product))))
+    now = monotonic()
+    with _lock:
+        expires, previous = _known.pop(key, (0, {}))
+        if expires <= now:
+            previous = {}
+        combined = dict(discovered)
+        for identifier, title in previous.items():
+            if matches(product, title):
+                combined.setdefault(identifier, title)
+        if combined:
+            _known[key] = (
+                now + 86400 if discovered else expires,
+                dict(list(combined.items())[:8]),
+            )
+            if len(_known) > 512:
+                _known.popitem(last=False)
+        return combined
 
 
 def listing(host, product, row):
@@ -160,13 +250,13 @@ CROMA_SKUS = (
 )
 CATEGORIES = (
     (
-        r"laptop|macbook|vivobook|thinkpad|ideapad|chromebook",
+        r"laptop|macbook|vivobook|thinkpad|ideapad|chromebook|mouse|keyboard|printer|\bssd\b|pendrive|webcam|router|logitech",
         "laptops",
         "computers-tablets/c/3",
     ),
     (r"\btv\b|television|bravia", "tvs", "televisions-accessories/c/997"),
     (
-        r"earbuds|airpods|headphones|neckband|buds|earphones",
+        r"earbuds|airpods|headphones?|neckband|buds|earphones?|speaker|soundbar|headset|wh-?1000",
         "mobile_headphones",
         "audio-video/c/292",
     ),
@@ -335,6 +425,7 @@ async def marketplace(client, base, product):
     wanted = tokens(term)
     if not wanted:
         return []
+    model_terms = model_parts(term)
     candidates = []
     for url in dict.fromkeys(urls):
         slug = (
@@ -342,7 +433,7 @@ async def marketplace(client, base, product):
             if base == CROMA
             else url.rsplit("-", 1)[0].split("/")[-1]
         )
-        if not all(t in slug.lower() for t in wanted) or not matches(term, slug):
+        if not all(t in slug.lower() for t in model_terms) or not matches(term, slug):
             continue
         candidates.append((not matches(product, slug), len(slug), url))
 
@@ -389,6 +480,10 @@ def direct_offer(store, title, url, amount):
     )
 
 
+class DifferentProduct(ValueError):
+    """The requested product does not match the product page."""
+
+
 def flipkart_price(data, product, url):
     soup = BeautifulSoup(
         data, "lxml", parse_only=SoupStrainer("script", type="application/ld+json")
@@ -403,11 +498,9 @@ def flipkart_price(data, product, url):
                 continue
             title = row.get("name")
             offer = row.get("offers")
-            if (
-                not isinstance(title, str)
-                or not matches(product, title)
-                or not isinstance(offer, dict)
-            ):
+            if isinstance(title, str) and not matches(product, title):
+                raise DifferentProduct
+            if not isinstance(title, str) or not isinstance(offer, dict):
                 continue
             if (
                 offer.get("@type") == "Offer"
@@ -419,53 +512,62 @@ def flipkart_price(data, product, url):
     return None
 
 
-async def flipkart(client, product):
-    # Discover product paths on Flipkart, then read the exact page Buy opens.
-    query = re.sub(r"\bsamsung\s+(?=s\d{2}\b)", "samsung galaxy ", product, flags=re.I)
-    query = re.sub(r"\b\d+\s*(gb|tb)\b", "", query, flags=re.I)
-    slug = re.sub("[^a-z0-9]+", "-", query.lower()).strip("-")
-    if not slug:
-        return []
+async def flipkart(client, product, owner=None):
+    query = product
     failures = (httpx.HTTPError, TimeoutError, ValueError, RecursionError)
-    paths = [
-        p for p in FLIPKART_PATHS if matches(product, p.split("/")[1].replace("-", " "))
-    ]
+    found = {}
     try:
         async with asyncio.timeout(7):
-            data = await download(client, f"{FLIPKART}/q/{slug}", 4_000_000)
+            data = await download(
+                client, httpx.URL(FLIPKART + "/search", params={"q": query}), 4_000_000
+            )
         soup = BeautifulSoup(data, "lxml", parse_only=SoupStrainer("a", href=True))
         for a in soup.select('a[href*="/p/itm"]'):
             path = a["href"].partition("?")[0].removeprefix(FLIPKART)
             if not re.fullmatch(r"/[a-zA-Z0-9_-]+/p/itm[a-zA-Z0-9]+", path):
                 continue
-            if (
-                matches(product, path.split("/")[1].replace("-", " "))
-                and path not in paths
+            slug = path.split("/")[1].replace("-", " ")
+            name = a.get("title") or (a.img.get("alt") if a.img else None) or slug
+            if matches(product, name):
+                found[path] = name[:180]
+            elif (
+                name != slug
+                and not (tokens(name) & ACCESSORIES)
+                and matches(product, slug)
             ):
-                paths.append(path)
-        # Include different capacities before additional colours.
-        variants = {}
-        for path in paths:
-            capacity = re.search(r"(\d+)-?(gb|tb)\b", path, re.I)
-            variants.setdefault(capacity.group(0) if capacity else "", path)
-        paths = list(dict.fromkeys([*variants.values(), *paths]))[:3]
+                found.setdefault(path, slug[:180])
     except failures:
-        if not paths:
-            return None
+        pass
+    paths = remembered(owner, "Flipkart", product, found)
+    for path in FLIPKART_PATHS:
+        title = path.split("/")[1].replace("-", " ")
+        if matches(product, title):
+            paths.setdefault(path, title)
+    if not paths:
+        return None
+    variants = {}
+    for path in paths:
+        capacity = re.search(r"(\d+)-?(gb|tb)\b", path, re.I)
+        variants.setdefault(capacity.group(0) if capacity else "", path)
+    selected = list(dict.fromkeys([*variants.values(), *paths]))[:3]
 
     async def read(path):
         url = FLIPKART + path
         try:
             async with asyncio.timeout(7):
                 data = await download(client, url, 4_000_000)
-            return [flipkart_price(data, product, url)]
-        except failures:
+            offer = flipkart_price(data, product, url)
+            if offer:
+                return offer
+        except DifferentProduct:
             return None
+        except failures:
+            pass
+        return dict(
+            store="Flipkart", title=paths[path], url=url, direct=True, price=None
+        )
 
-    pages = await asyncio.gather(*(read(p) for p in paths))
-    if pages and all(page is None for page in pages):
-        return None
-    return [page[0] for page in pages if page and page[0]]
+    return [row for row in await asyncio.gather(*(read(p) for p in selected)) if row]
 
 
 def amazon_enabled():
@@ -561,19 +663,33 @@ AMAZON_PRODUCTS = {
 AMAZON_HOME = "https://www.amazon.in"
 
 
+ASIN = r"(?:B[A-Z0-9]{9}|\d{9}[\dX])"
+
+
 def amazon_candidates(data, product):
     soup = BeautifulSoup(data, "lxml")
     results = {}
-    for card in soup.select('[data-component-type="s-search-result"][data-asin]'):
+    for card in soup.select("[data-asin]"):
         asin = card.get("data-asin", "")
-        heading = card.select_one("h2")
-        if not heading or not re.fullmatch(r"B[A-Z0-9]{9}", asin):
+        if not re.fullmatch(ASIN, asin):
             continue
-        title = " ".join(heading.get_text(" ", strip=True).split())[:180]
-        if matches(product, title) and any(
-            f"/dp/{asin}" in a["href"] for a in card.select("a[href]")
-        ):
-            results[asin] = title
+        for link in card.select('a[href*="/dp/"], a[href*="/gp/product/"]'):
+            path = link["href"].partition("?")[0].removeprefix(AMAZON_HOME)
+            if not re.fullmatch(
+                r"/(?:[^/?#]+/)?(?:dp|gp/product)/" + asin + r"(?:/.*)?", path
+            ):
+                continue
+            heading = link.find("h2") or link.find_parent("h2") or card.find("h2")
+            label = heading.get_text(" ", strip=True) if heading else ""
+            label = (
+                label
+                or link.get("aria-label")
+                or (link.img.get("alt", "") if link.img else "")
+            )
+            title = " ".join(label.split())[:180]
+            if matches(product, title):
+                results[asin] = title
+                break
     return results
 
 
@@ -585,7 +701,7 @@ def amazon_page(data, asin, product):
         return None
     title = " ".join(name.get_text(" ", strip=True).split())[:180]
     if not matches(product, title):
-        return None
+        raise DifferentProduct
     stock = soup.select_one("#availability")
     if (
         not stock
@@ -620,10 +736,10 @@ def amazon_page(data, asin, product):
     return None
 
 
-async def public_amazon(client, product):
+async def public_amazon(client, product, owner=None):
     failures = (httpx.HTTPError, TimeoutError, ValueError, RecursionError)
     candidates = {}
-    query = re.sub(r"\bsamsung\s+(?=s\d{2}\b)", "Samsung Galaxy ", product, flags=re.I)
+    query = product
     try:
         async with asyncio.timeout(5):
             url = httpx.URL(AMAZON_HOME + "/s", params={"k": query})
@@ -631,8 +747,9 @@ async def public_amazon(client, product):
             candidates = amazon_candidates(data, product)
     except failures:
         pass
+    candidates = remembered(owner, "Amazon", product, candidates)
     for asin, title in AMAZON_PRODUCTS.items():
-        if matches(product, title) and re.search(r"\bs\d{2}\b", product, re.I):
+        if matches(product, title):
             candidates.setdefault(asin, title)
     if not candidates:
         return None
@@ -645,16 +762,22 @@ async def public_amazon(client, product):
             offer = amazon_page(data, asin, product)
             if offer:
                 return offer
+        except DifferentProduct:
+            return None
         except failures:
             pass
         return dict(
             store="Amazon", url=url, title=candidates[asin], direct=True, price=None
         )
 
-    return await asyncio.gather(*(read(asin) for asin in list(candidates)[:3]))
+    return [
+        row
+        for row in await asyncio.gather(*(read(asin) for asin in list(candidates)[:3]))
+        if row
+    ]
 
 
-async def search_stores(product):
+async def search_stores(product, owner=None):
     async with httpx.AsyncClient(
         trust_env=False, timeout=7, headers={"User-Agent": "Internet-Watchdog/1.0"}
     ) as client:
@@ -662,10 +785,10 @@ async def search_stores(product):
             *(read_store(client, host, product) for host in STORES),
             marketplace(client, SMART, product),
             marketplace(client, CROMA, product),
-            flipkart(client, product),
+            flipkart(client, product, owner),
             amazon(client, product)
             if amazon_enabled()
-            else public_amazon(client, product),
+            else public_amazon(client, product, owner),
         )
     return [offer for group in groups if group for offer in group], sum(
         g is not None and (not g or any(o["price"] is not None for o in g))

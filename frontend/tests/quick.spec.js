@@ -86,6 +86,8 @@ for (const width of [390,1440]) {
     await page.getByLabel("Maximum price").fill("500")
     await click("Find products")
     await expect(page.getByRole("link",{name:"Search Google Shopping"})).toHaveAttribute("href",/Headphones%20under%20INR%20500/)
+    await expect(page.getByRole("link",{name:"Search Amazon"})).toHaveAttribute("href","https://www.amazon.in/s?k=Headphones")
+    await expect(page.getByRole("link",{name:"Search Flipkart"})).toHaveAttribute("href","https://www.flipkart.com/search?q=Headphones")
     await page.getByLabel("Or compare store links").fill("https://first.example/\nhttps://second.example/\nhttps://blocked.example/\nhttps://www.amazon.in/blocked/dp/B123456789?tag=test")
     await permission.check()
     await click("Compare prices")
