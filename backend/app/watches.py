@@ -36,7 +36,7 @@ Status = Literal["active", "paused"]
 # The current generic parsers only extract text. Structured adapters can
 # declare additional capabilities here when they are implemented.
 _KINDS = {
-    "official_notice": ("result_declared",),
+    "official_notice": ("result_declared", "admission_open"),
     "html": ("keyword_appears", "text_changed"),
     "rss": ("keyword_appears", "text_changed"),
 }
@@ -210,9 +210,9 @@ def preview_website(
     draft: WebsiteDraft, user: CurrentUser, db: Database
 ) -> WebsiteDraft:
     draft.url = website_url(draft.url)
-    if draft.condition.kind == "result_declared":
+    if draft.condition.kind in _KINDS["official_notice"]:
         raise HTTPException(
-            422, "Result declarations require a supported official notice board."
+            422, "Notice rules require a supported official notice board."
         )
     if draft.interval_seconds < MINIMUM:
         raise HTTPException(

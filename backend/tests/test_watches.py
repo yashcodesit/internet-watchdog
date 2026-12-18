@@ -173,7 +173,26 @@ async def test_declarations_only_on_reviewed_notice_boards(client, db, draft):
     board.enabled = True
     db.commit()
     preview = await client.post(path, headers=HEADER, json=request)
-    assert preview.json()["source"]["condition_kinds"] == ["result_declared"]
+    assert preview.json()["source"]["condition_kinds"] == [
+        "result_declared",
+        "admission_open",
+    ]
+    filters = dict(kind="admission_open", exam="CUET UG", year=2027, session=2)
+    for invalid in [{"session": 0}, {"year": "2027"}, {"exam": " "}, {"session": True}]:
+        response = await client.post(
+            path, headers=HEADER, json=request | {"condition": filters | invalid}
+        )
+        assert response.status_code == 422
+    saved = await client.post(
+        "/watches", headers=HEADER, json=request | {"condition": filters}
+    )
+    assert saved.json()["condition"] == filters
+    edit = await client.patch(
+        "/watches/" + saved.json()["id"],
+        headers=HEADER,
+        json={"condition": filters | {"session": 1}},
+    )
+    assert edit.json()["condition"]["session"] == 1
     assert (
         await client.post("/watches", headers=HEADER, json=request)
     ).status_code == 201
@@ -185,6 +204,11 @@ async def test_declarations_only_on_reviewed_notice_boards(client, db, draft):
     }
     assert (
         await client.post("/websites", headers=HEADER, json=custom)
+    ).status_code == 422
+    assert (
+        await client.post(
+            "/websites", headers=HEADER, json=custom | {"condition": filters}
+        )
     ).status_code == 422
 
 

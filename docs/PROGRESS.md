@@ -283,7 +283,7 @@ provider credentials were used. Frontend lint, build and Ruff passed.
 
 - [x] **6A** Review candidate sources and record access policies.
 - [x] **6B** Add supported adapters and distinguish announcements from speculation.
-- [ ] **6C** Add exam, year, session and admission filters.
+- [x] **6C** Add exam, year, session and admission filters.
 - [ ] **6D** Verify historical fixtures, layout changes and unrelated notices.
 
 ### 6A verification
@@ -306,9 +306,17 @@ The worker and API restrict the declaration rule to the two configured
 notice boards. The browser test uses a simulated catalogue. No live
 integrations were enabled.
 
-### Next action — 6C
+### 6C verification
 
-Add exam, year, session and admission filters using offline examples.
+Both notice rules accept optional exam or programme, year and session
+filters. Tests cover admission openings, missing and conflicting details,
+publication dates, Class X and XII, numbered sessions and stored rule
+edits. Desktop and mobile tests preview and save filtered admissions
+watches on a simulated board. The live catalogue remains unchanged.
+
+### Next action — 6D
+
+Verify historical examples, layout changes and unrelated notices.
 Keep live access disabled until the relevant policy issues are resolved.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

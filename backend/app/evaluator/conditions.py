@@ -24,8 +24,18 @@ class TextChanged(Rule):
     kind: Literal["text_changed"] = "text_changed"
 
 
-class ResultDeclared(Rule):
+class NoticeRule(Rule):
+    exam: Text | None = Field(default=None, max_length=100, pattern=r"\w")
+    year: int | None = Field(default=None, strict=True, ge=1900, le=2199)
+    session: int | None = Field(default=None, strict=True, ge=1, le=99)
+
+
+class ResultDeclared(NoticeRule):
     kind: Literal["result_declared"] = "result_declared"
+
+
+class AdmissionOpen(NoticeRule):
+    kind: Literal["admission_open"] = "admission_open"
 
 
 class NumericThreshold(Rule):
@@ -48,6 +58,11 @@ class Stock(Rule):
 
 
 Condition = Annotated[
-    KeywordAppears | TextChanged | ResultDeclared | NumericThreshold | Stock,
+    KeywordAppears
+    | TextChanged
+    | ResultDeclared
+    | AdmissionOpen
+    | NumericThreshold
+    | Stock,
     Field(discriminator="kind"),
 ]

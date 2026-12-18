@@ -80,6 +80,7 @@ body:has(.composer[open]) { overflow:hidden; }
 .composer .heading button:hover { background:#edf4f3; }
 .composer form { width:100%; }
 .composer fieldset { min-width:0; }
+.notice-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .source-choice { display:flex; align-items:baseline; justify-content:space-between; }
 .source-choice button { font-size:14px; color:var(--green); font-weight:800; }
 .composer .repeat input { flex-shrink:0; }
