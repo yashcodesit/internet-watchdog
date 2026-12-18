@@ -201,6 +201,7 @@ class WatchState(Base):
     source_id: Mapped[UUID] = mapped_column(primary_key=True)
     last_match: Mapped[bool | None]
     baseline: Mapped[dict | None]
+    latest_report: Mapped[dict | None]
     last_processed_observation_id: Mapped[UUID | None] = mapped_column(index=True)
     check_count: Mapped[int] = mapped_column(BigInteger, server_default="0")
     __table_args__ = (

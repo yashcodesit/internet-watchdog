@@ -96,12 +96,26 @@ class WatchInfo(WatchDraft):
     status: Status
 
 
+class CheckStats(BaseModel):
+    count: int
+    checked_at: datetime | None
+    failed: bool
+    comparison: str | None = None
+
+
+class WatchRow(WatchInfo):
+    stats: CheckStats | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
 class WatchDetails(BaseModel):
     watch: WatchInfo
     source: SourceInfo | None
     state: str
     last_check_at: datetime | None
     check_count: int
+    latest_report: dict | None = None
     product_status: str | None = None
     price_history: list[dict] = Field(default_factory=list)
     last_error: str | None
@@ -292,14 +306,44 @@ def _save(draft: WatchDraft, user: CurrentUser, db: Database) -> WatchInfo:
 
 
 @router.get("/watches")
-def list_watches(user: CurrentUser, db: Database) -> list[WatchInfo]:
+def list_watches(user: CurrentUser, db: Database) -> list[WatchRow]:
     query = (
-        select(Watch, WatchSource.source_id)
+        select(
+            Watch,
+            WatchSource.source_id,
+            WatchState.check_count,
+            WatchState.latest_report["status"].astext,
+            ObservationRecord.fetched_at,
+            ObservationRecord.status,
+        )
+        .select_from(Watch)
         .join(WatchSource)
+        .outerjoin(
+            WatchState,
+            (WatchState.watch_id == WatchSource.watch_id)
+            & (WatchState.source_id == WatchSource.source_id),
+        )
+        .outerjoin(
+            ObservationRecord,
+            ObservationRecord.id == WatchState.last_processed_observation_id,
+        )
         .where(Watch.user_id == user.id)
         .order_by(Watch.created_at.desc(), Watch.id)
     )
-    return [_info(watch, source_id) for watch, source_id in db.execute(query)]
+    return [
+        WatchRow(
+            **_info(watch, source_id).model_dump(),
+            stats=CheckStats(
+                count=count,
+                comparison=comparison,
+                checked_at=at,
+                failed=status == "error",
+            )
+            if count
+            else None,
+        )
+        for watch, source_id, count, comparison, at, status in db.execute(query)
+    ]
 
 
 @router.get("/watches/{watch_id}")
@@ -313,7 +357,7 @@ def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
     source = db.get(Source, source_id)
     info = _public_source(source)
     result = db.execute(
-        select(ObservationRecord, WatchState.check_count)
+        select(ObservationRecord, WatchState.check_count, WatchState.latest_report)
         .join(WatchState)
         .where(WatchState.watch_id == watch.id, WatchState.source_id == source_id)
         .options(
@@ -324,7 +368,7 @@ def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
             )
         )
     ).one_or_none()
-    last, check_count = result if result else (None, 0)
+    last, check_count, report = result if result else (None, 0, None)
     if watch.status == "paused":
         state, next_check = "paused", None
     elif info is None:
@@ -368,6 +412,7 @@ def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
         state=state,
         last_check_at=last.fetched_at if last else None,
         check_count=check_count,
+        latest_report=report,
         product_status=product_status,
         last_error=last.error_reason if last else None,
         next_check_at=next_check,
@@ -418,7 +463,7 @@ def edit_watch(patch: WatchPatch, watch: OwnedWatch, db: Database) -> WatchInfo:
         db.execute(
             update(WatchState)
             .where(WatchState.watch_id == watch.id)
-            .values(baseline=None, last_match=None)
+            .values(baseline=None, last_match=None, latest_report=None)
         )
         watch.condition_json = condition
     watch.alert_policy = draft.alert_policy.model_dump()

@@ -219,6 +219,38 @@ async def test_manual_public_data_preview_and_saved_event(
     (event,) = (await client.get(path + "/events")).json()
     assert event["evidence"]["changes"] == ["Seats available · 12 → 8"]
     assert (await client.get(path + "/details")).json()["check_count"] == 2
+    (row,) = (await client.get("/watches")).json()
+    assert row["stats"]["count"] == 2
+    assert row["stats"]["checked_at"] == event["evidence"]["observed_at"]
+    assert row["stats"]["failed"] is False
+    assert row["stats"]["comparison"] == "changed"
+    report = (await client.get(path + "/details")).json()["latest_report"]
+    assert manual.json()["report"] == report
+    assert report["changes"] == event["evidence"]["changes"]
+    scheduled(30, 8)
+    report = (await client.get(path + "/details")).json()["latest_report"]
+    assert report["status"] == "unchanged" and report["summary"] == [
+        "Seats available · 8"
+    ]
+    assert report["changes"] == []
+    process_check(
+        db,
+        UUID(watch["id"]),
+        FailedCheck(
+            source_id=UUID(watch["source_id"]),
+            source_url=url,
+            fetched_at=start + timedelta(minutes=45),
+            reason="fetch",
+        ),
+    )
+    db.commit()
+    assert (await client.get(path + "/details")).json()["latest_report"][
+        "status"
+    ] == "failed"
+    scheduled(60, 5)
+    report = (await client.get(path + "/details")).json()["latest_report"]
+    assert report["previous_at"] == (start + timedelta(minutes=30)).isoformat()
+    assert report["changes"] == ["Seats available · 8 → 5"]
 
 
 async def test_manual_price_check_while_paused(client, draft, monkeypatch):

@@ -33,6 +33,9 @@ class Item(BaseModel):
         default=None, exclude_if=lambda v: v is None
     )
     text: Text | None = None
+    page: dict[str, tuple[str, ...]] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     published_at: AwareDatetime | None = Field(
         default=None, exclude_if=lambda v: v is None
     )

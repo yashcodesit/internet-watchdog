@@ -297,19 +297,31 @@ Shopping pages use the seller and product ID or title, so their history
 is separate from a later direct watch. Prices exclude checkout adjustments.
 Price history belongs to the account and can outlive a deleted watch.
 
+## Open Internet Watchdog
+
+The [landing page](http://127.0.0.1:5173/#home) shows sample alerts.
+Choose **Get started** to sign in or create an account. A saved session opens
+the [dashboard](http://127.0.0.1:5173/#dashboard) directly. Switch between
+**Overview**, **Monitors** and **Search history** from the header.
+
 ## Monitor a website without a keyword
 
 Paste a public HTTPS page in **Monitor a website** and select **Monitor
 changes**. Review the interval and confirm permission. The first successful
-check establishes a baseline. Open **Details → What changed** for dated
-summaries of added, removed or edited information and the before and after
-text. **Check now** previews changes without advancing the scheduled baseline.
+check establishes a baseline. Open **Details** for the latest comparison, a short
+excerpt and counts of page elements. The dashboard shows whether the last
+check detected changes, including when repeat alerts are disabled. Failed
+checks leave the previous successful reading in place. **Check now** previews changes without advancing the scheduled baseline.
 The same summaries appear in alerts for configured destinations.
 
-The monitor compares the page title and static text, ignoring whitespace,
-scripts and styling. A new website monitor also checks published price and
-availability when both readings contain a single structured offer. Uncheck
-that option to compare text alone. Existing text watches keep their settings.
+Each URL covers one public page. The monitor compares the page title, description,
+static text, links, image and media references, and form controls. It ignores
+markup-only edits, scripts, styling, form values and query strings or fragments
+on linked assets. It does not fetch those assets or crawl linked pages.
+An image replaced at the same URL can go undetected. The first reading after
+upgrading establishes the reference for newly tracked elements. A new website
+monitor also checks price and stock for a single structured offer by default.
+Uncheck that option to skip structured offer comparisons.
 
 For data updates, supply a public JSON URL directly. Object keys are sorted,
 so reordering keys alone won't trigger a change. For example, a change to
@@ -345,7 +357,7 @@ and observations can remain in the database after deletion.
 - **A keyword appears** matches a newly present phrase such as “Admissions
   open”. A phrase alone cannot verify an exam result or distinguish a
   forecast from a declaration.
-- **Website content changes** compares published information as described above.
+- **Whole page changes** compares published information as described above.
 - **Price reaches a target** compares the published price in your selected
   currency and can require availability. **Stock availability changes**
   monitors the selected stock state. Both require one JSON-LD Product with

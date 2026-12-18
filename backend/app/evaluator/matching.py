@@ -157,6 +157,13 @@ def _evaluate_item(rule: Condition, item: Item, prior: Item | None) -> Outcome:
         )
     before = tuple(_normalize(value) for value in old if value)
     after = tuple(_normalize(value) for value in fields if value)
+    if prior.page is not None and item.page is not None:
+        if prior.page != item.page or (
+            rule.include_product
+            and (prior.value, prior.currency, prior.in_stock)
+            != (item.value, item.currency, item.in_stock)
+        ):
+            return Outcome.MATCH
     if not rule.include_product:
         return _result(before != after)
     price_changed = (

@@ -18,9 +18,9 @@ export function SearchCards({open,disabled}:{open:Open;disabled:boolean}) {
   return <section className="search-cards" aria-label="Search options">
     {keys.map(mode=>{
       const {icon:Icon,name,detail}=modes[mode]
-      return <button key={mode} className={mode} disabled={disabled} onClick={()=>open({mode})}>
-        <span className="mode-icon"><Icon size={22}/></span><ArrowUpRight className="card-arrow" size={18}/>
-        <strong>{name}</strong><span>{detail}</span>
+      return <button key={mode} className={mode} disabled={disabled} onClick={()=>open({mode})} title={detail}>
+        <span className="mode-icon"><Icon size={18}/></span>
+        <strong>{name}</strong><span className="sr-only">{detail}</span><ArrowUpRight className="card-arrow" size={16}/>
       </button>
     })}
   </section>
@@ -44,21 +44,25 @@ export function useSearches(account:string) {
   return {records,issue,refresh:sync,save:(entry:SearchDraft)=>sync("POST",entry),remove:(id?:string)=>sync("DELETE",undefined,id)}
 }
 
-export function RecentSearches({open,history}:{open:Open;history:ReturnType<typeof useSearches>}) {
-  const [expanded,setExpanded]=useState(false)
+export function RecentSearches({open,history,full}:{open:Open;history:ReturnType<typeof useSearches>;full:boolean}) {
+  const [query,setQuery]=useState("")
   const [confirm,setConfirm]=useState(false)
   const {records,issue,remove}=history
+  const shown=full ? records.filter(row=>[row.term,modes[row.mode].name,row.budget,...row.links].join(" ").toLowerCase().includes(query.trim().toLowerCase())) : records.slice(0,5)
   return <section className="search-log">
     <div className="heading"><h2>Recent searches</h2>
-      {!!records.length && <button onClick={()=>setConfirm(true)}>Clear all</button>}
+      {!!records.length && (full ? <button onClick={()=>setConfirm(true)}>Clear all</button>
+        : <button onClick={()=>{location.hash="searches"}}>View all <ArrowUpRight size={14}/></button>)}
     </div>
-    {confirm && <div className="clear-searches"><p>Clear all searches? Monitors and price graphs will stay.</p>
+    {full && records.length>0 && <input className="history-query" aria-label="Search history" type="search" value={query} placeholder="Filter by keyword, website or budget" onChange={e=>setQuery(e.target.value)}/>}
+    {full && confirm && <div className="clear-searches"><p>Clear all searches? Monitors and price graphs will stay.</p>
       <button onClick={()=>setConfirm(false)}>Cancel</button>
       <button onClick={()=>{setConfirm(false);void remove()}}>Clear history</button></div>}
     {issue && <p role="alert">{issue}</p>}
     {!records.length && !issue && <div className="log-empty"><History size={28}/><strong>No searches yet</strong>
       <p>Your last 30 searches will appear here. Reopen one to search again.</p></div>}
-    {records.slice(0,expanded?30:5).map(row=>{
+    {!shown.length && records.length>0 && <p>No searches match this filter.</p>}
+    {shown.map(row=>{
       const {icon:Icon,name}=modes[row.mode]
       const title=row.term || row.links[0] || (row.mode==="visual"?"Product photo":row.mode==="image"?"Reverse image search":name)
       return <div key={row.id} className={"search-row "+row.mode}>
@@ -72,6 +76,5 @@ export function RecentSearches({open,history}:{open:Open;history:ReturnType<type
         <button aria-label={"Remove search "+title} onClick={()=>void remove(row.id)}><X size={15}/></button>
       </div>
     })}
-    {records.length>5 && <button className="show-searches" onClick={()=>setExpanded(!expanded)}>{expanded?"Show fewer":"View all searches ("+records.length+")"}</button>}
   </section>
 }

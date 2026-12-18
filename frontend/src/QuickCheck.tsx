@@ -67,7 +67,8 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
     e.preventDefault()
     if (busy) return
     clear()
-    if ((!shopping || byName) && !query.trim()) return setError(shopping ? "Enter a product or paste a store URL." : "Enter a keyword or phrase.")
+    if (!shopping && !query.trim()) return watch({url:links.trim(),condition:{kind:"text_changed"}})
+    if (byName && !query.trim()) return setError("Enter a product or paste a store URL.")
     if (byName && query.trim().length > 140) return setError("Use a product name of up to 140 characters.")
     if (urls.length > 5) return setError("Compare up to five store links at once.")
     if (!byName && !urls.length) return setError("Paste a public HTTPS link.")
@@ -112,8 +113,8 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
           <input id="quick-url" type="url" required maxLength={2048} value={links} placeholder="https://example.org/notices"
             onChange={e => {setLinks(e.target.value); setPermission(false)}}/>
           <label htmlFor="quick-term">Keyword or phrase</label>
-          <input id="quick-term" required value={query} placeholder="Results declared" onChange={e => setQuery(e.target.value)}/>
-          <small>Searches the current page title and static text, ignoring capitalization.</small>
+          <input id="quick-term" value={query} placeholder="Results declared" onChange={e => setQuery(e.target.value)}/>
+          <small>Leave blank to monitor the whole page, or enter a phrase for a one-time search.</small>
           {query.trim() && <a className="search-external" onClick={()=>remember(true)} href={"https://www.google.com/search?q="+encodeURIComponent(query.trim())} target="_blank" rel="noreferrer">Search the web for this phrase <ArrowUpRight size={14}/></a>}
         </> : <>
           <label htmlFor="quick-product">Product name, model or link</label>
@@ -133,9 +134,9 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
           <small>{byName ? "Search your price history and Google Shopping via SerpApi when configured. Verify the model and seller."
             : "Only pasted pages are checked. Use one link per store with a single structured offer. Verify the model yourself."}</small>
         </>}
-        {!byName && <label className="repeat"><input type="checkbox" required checked={permission} onChange={e => setPermission(e.target.checked)}/>
+        {!byName && (shopping || query.trim()) && <label className="repeat"><input type="checkbox" required checked={permission} onChange={e => setPermission(e.target.checked)}/>
           I have permission to check these public pages automatically.</label>}
-        <button type="submit" className="primary"><Search size={17}/>{busy ? "Checking…" : byName ? "Find products" : shopping ? "Compare prices" : "Check now"}</button>
+        <button type="submit" className="primary"><Search size={17}/>{busy ? "Checking…" : byName ? "Find products" : shopping ? "Compare prices" : query.trim() ? "Check now" : "Monitor whole page"}</button>
       </fieldset>
     </form>
     <div ref={output} aria-live="polite" className="quick-results">

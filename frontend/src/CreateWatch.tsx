@@ -67,7 +67,7 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
   const [requireStock, setRequireStock] = useState(existing?.condition.require_in_stock ?? false)
   const [includeProduct,setIncludeProduct] = useState(existing?.condition.kind === "text_changed" ? !!existing.condition.include_product : true)
   const [initial, setInitial] = useState(existing?.alert_policy.alert_initial ?? false)
-  const [kind, setKind] = useState(preset?.kind ?? (source ? options(source)[0][0] : ""))
+  const [kind, setKind] = useState(preset?.kind ?? (custom ? "text_changed" : source ? options(source)[0][0] : ""))
   const [keyword, setKeyword] = useState(preset?.keyword ?? "")
   const [exam, setExam] = useState(existing?.condition.exam ?? "")
   const [year, setYear] = useState(String(existing?.condition.year ?? ""))
@@ -193,10 +193,10 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
         </>}
         <label htmlFor="watch-kind">Alert when</label>
         <select id="watch-kind" value={kind} onChange={e => setKind(e.target.value)}>
-          {options(source).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {options(source).map(([value, label]) => <option key={value} value={value}>{custom && value==="text_changed" ? "Whole page changes" : label}</option>)}
         </select>
         {kind === "text_changed" && <small>The first check saves a baseline. Later checks show what changed.
-          {custom && " Use a public page or a public JSON data URL. Private data and JavaScript-only updates are unavailable."}</small>}
+          {custom && " Compare text, links, image references, controls and published offers on this page, or supply a public JSON URL. Linked pages are separate monitors."}</small>}
         {kind === "text_changed" && source.condition_kinds.includes("numeric_threshold") &&
           <label className="repeat"><input type="checkbox" checked={includeProduct} onChange={e=>setIncludeProduct(e.target.checked)}/>
             Include published price and stock changes when available</label>}
