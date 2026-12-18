@@ -110,7 +110,7 @@ def run_browser(isolated, monkeypatch, mailpit=False):
 
     monkeypatch.setitem(app.dependency_overrides, get_db, sessions)
     server = uvicorn.Server(
-        uvicorn.Config(app, host="127.0.0.1", port=8000, log_level="warning")
+        uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning")
     )
     thread = Thread(target=server.run, daemon=True)
     thread.start()
@@ -118,7 +118,7 @@ def run_browser(isolated, monkeypatch, mailpit=False):
         deadline = monotonic() + 15
         while not server.started:
             assert thread.is_alive() and monotonic() < deadline, (
-                "API needs free port 8000"
+                "Isolated API did not start"
             )
             sleep(0.1)
         frontend = Path(__file__).resolve().parents[2] / "frontend"
@@ -130,7 +130,13 @@ def run_browser(isolated, monkeypatch, mailpit=False):
                 "tests/session.live.js",
             ],
             cwd=frontend,
-            env={**os.environ, "WATCHDOG_TEST_MAILPIT": "1" if mailpit else "0"},
+            env={
+                **os.environ,
+                "WATCHDOG_TEST_MAILPIT": "1" if mailpit else "0",
+                "WATCHDOG_TEST_API_PORT": str(
+                    server.servers[0].sockets[0].getsockname()[1]
+                ),
+            },
             check=True,
             timeout=120,
         )

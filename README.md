@@ -36,7 +36,7 @@ conditions are met.
 
 ## Project Status
 
-Stage 6D verifies result and admission monitoring with offline examples.
+Stage 7A records [local integration tests and resource measurements](docs/RELEASE_CHECKS.md).
 The dashboard supports registration and sign-in.
 Email is the primary alert channel. Telegram is optional.
 Create, preview and manage watches, filter by status and inspect past matches.
@@ -534,10 +534,10 @@ and checks both API metadata and database readiness through the proxy.
 
 With Google Chrome installed, run `npm.cmd --prefix frontend run test:ui`
 after the production build. These Playwright tests use simulated accounts
-and watches at desktop and phone widths. For a real session check, stop
-the API and frontend first, leave PostgreSQL running and run
+and watches at desktop and phone widths. For a real session check, leave
+PostgreSQL running and run
 `backend\.venv\Scripts\python.exe -m pytest backend/tests/dashboard_live.py::test_browser_with_isolated_api -q`.
-This starts temporary servers on ports 8000 and 5173, creates a test
+This starts temporary servers on dynamically assigned loopback ports, creates a test
 account and source in an isolated schema, and checks login, preview,
 watch creation, persistence across reload and logout.
 
