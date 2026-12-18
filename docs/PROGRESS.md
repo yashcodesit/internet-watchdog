@@ -326,14 +326,20 @@ and verification against actual page layouts.
 
 ## Stage 7 — MVP release and deployment
 
-- [ ] **7A** Run integration and security checks and measure resource usage.
+- [x] **7A** Run integration and security checks and measure resource usage.
 - [ ] **7B** Prepare production Compose, HTTPS, backups and recovery.
 - [ ] **7C** Evaluate hosting eligibility, quotas, uptime and billing safeguards.
 - [ ] **7D** Deploy to an approved independent host or demonstrate locally.
 - [ ] **7E** Run a 24-hour monitoring test and document limitations.
 
-### Next action — 7A
+### 7A verification
 
-Run the full integration and security test suites and record resource use.
+The [local release checks](RELEASE_CHECKS.md) cover the backend, dashboard,
+Mailpit, failure recovery and a simulated shared poll for 25 watches.
+Live browser tests now use temporary ports alongside the development app.
+
+### Next action — 7B
+
+Prepare production Compose, HTTPS, backups and a tested recovery procedure.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.

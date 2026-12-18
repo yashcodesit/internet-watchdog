@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto"
 import { env } from "node:process"
 import { setTimeout as wait } from "node:timers/promises"
 import { chromium } from "@playwright/test"
-import { createServer } from "vite"
+import { testServer } from "./testServer.js"
 
 async function inboxMessage(email, subject) {
   const base = "http://127.0.0.1:8025/api/v1/"
@@ -19,7 +19,7 @@ async function inboxMessage(email, subject) {
 
 // Only launched by backend/tests/dashboard_live.py with a disposable schema.
 test("register, restore the session and log out through the actual API", async t => {
-  const server = await createServer({ server: { port: 5173, strictPort: true } })
+  const server = await testServer({isolated:true})
   t.after(() => server.close())
   await server.listen()
   const browser = await chromium.launch({ channel: "chrome" })

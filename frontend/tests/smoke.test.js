@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { URL } from "node:url"
-import { createServer } from "vite"
+import { testServer } from "./testServer.js"
 
 test("Vite serves the app and forwards requests to the ready API", async t => {
-  const server = await createServer({ server: { port: 0, open: false } })
+  const server = await testServer()
   t.after(() => server.close())
   await server.listen()
   const base = server.resolvedUrls.local[0]
