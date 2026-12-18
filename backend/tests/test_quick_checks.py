@@ -133,13 +133,15 @@ async def test_shopping_fallback_and_price_filter(client, monkeypatch):
     )
     monkeypatch.setattr(quick_checks.settings, "serpapi_key", SecretStr("test-only"))
 
+    query["currency"] = "USD"
+
     def get(self, url, params):
-        assert params["q"] == "Headphones" and params["gl"] == "in"
+        assert params["q"] == "Headphones" and params["gl"] == "us"
         item = dict(
             product_link="https://www.google.com/search?q=example",
             source="Store",
             title="Headphones",
-            price="₹500",
+            price="$500",
             extracted_price=500,
         )
         return httpx.Response(
@@ -148,16 +150,16 @@ async def test_shopping_fallback_and_price_filter(client, monkeypatch):
             json={
                 "shopping_results": [
                     item,
-                    item | dict(price="$200", extracted_price=200),
+                    item | dict(price="₹200", extracted_price=200),
                     item | dict(product_link="javascript:alert(1)"),
-                    item | dict(product_id="over", price="₹501", extracted_price=501),
+                    item | dict(product_id="over", price="$501", extracted_price=501),
                     item
                     | dict(
                         link="https://seller.example/product",
-                        price="₹450",
+                        price="$450",
                         extracted_price=450,
                     ),
-                    item | dict(product_id="under", price="₹499", extracted_price=499),
+                    item | dict(product_id="under", price="$499", extracted_price=499),
                 ]
             },
         )
@@ -275,11 +277,10 @@ async def test_marketplace_price_sources():
     def read(markup, query="Samsung S24"):
         return parse_prices(SMART, SMART + "/mobiles/samsung-s24", query, markup)
 
-    (offer,) = read(html)
-    assert (
-        offer["store"] == "Amazon" and offer["price"] == "57999" and not offer["direct"]
-    )
-    assert read(html.replace("amazon", "flipkart"))[0]["store"] == "Flipkart"
+    assert not read(html)
+    assert not read(html.replace("amazon", "flipkart"))
+    html = html.replace("amazon", "other")
+    assert read(html)[0]["price"] == "57999"
     assert not read(html, "Samsung S24 128GB")
     assert not read(html.replace("View", "Out of stock"))
     assert not read(html.replace("l.smartprix.com", "other.example"))
@@ -293,3 +294,71 @@ line two","offers":{"@type":"Offer","priceCurrency":"INR","price":"64999.00"}}}<
     assert not parse_prices(
         CROMA, CROMA + "/phone/p/123", "Samsung S24", data.replace("INR", "USD")
     )
+
+
+async def test_direct_india_retailers(monkeypatch):
+    from app import store_search as stores
+    from app.database import settings
+
+    monkeypatch.setattr(stores, "FLIPKART_PATHS", ())
+    monkeypatch.setattr(settings, "amazon_tracking_approved", False)
+    monkeypatch.setattr(settings, "amazon_client_id", SecretStr("fake"))
+    monkeypatch.setattr(settings, "amazon_client_secret", SecretStr("fake"))
+    monkeypatch.setattr(settings, "amazon_partner_tag", "testing")
+    url = "https://www.amazon.in/dp/B123456789?tag=testing"
+    item = dict(
+        asin="B123456789",
+        detailPageURL=url,
+        itemInfo=dict(title=dict(displayValue="Samsung Galaxy S24 128GB")),
+        offersV2=dict(
+            listings=[
+                dict(
+                    isBuyBoxWinner=True,
+                    availability=dict(type="IN_STOCK"),
+                    price=dict(money=dict(currency="INR", amount=47999)),
+                )
+            ]
+        ),
+    )
+    path = "/samsung-galaxy-s24-128-gb/p/itm12345"
+
+    def respond(request):
+        if request.url.host == "api.amazon.co.uk":
+            return httpx.Response(200, json={"access_token": "fixture"})
+        if request.url.host == "creatorsapi.amazon":
+            assert request.headers["x-marketplace"] == "www.amazon.in"
+            return httpx.Response(
+                200,
+                json={
+                    "searchResult": {
+                        "items": [
+                            item,
+                            item | dict(detailPageURL="https://redirect.example/"),
+                            item | dict(asin="B999999999"),
+                        ]
+                    }
+                },
+            )
+        assert request.url.host == "www.flipkart.com"
+        if request.url.path.startswith("/q/"):
+            return httpx.Response(
+                200,
+                text=f'<a href="{path}?tracking=123">Model</a><a href="https://other.example{path}">Invalid</a>',
+            )
+        assert request.url.path == path and not request.url.query
+        return httpx.Response(
+            200,
+            text="""<script type="application/ld+json">[{"@type":"Product","name":"Samsung Galaxy S24 (128 GB)","offers":{"@type":"Offer","priceCurrency":"INR","price":48999,"availability":"https://schema.org/InStock"}}]</script>""",
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        assert await stores.amazon(client, "Samsung S24") is None
+        monkeypatch.setattr(settings, "amazon_tracking_approved", True)
+        (amz,) = await stores.amazon(client, "Samsung S24")
+        (fk,) = await stores.flipkart(client, "Samsung S24")
+        assert amz["direct"] and amz["url"] == url and amz["price"] == "47999"
+        assert (
+            fk["direct"]
+            and fk["url"] == stores.FLIPKART + path
+            and fk["price"] == "48999"
+        )

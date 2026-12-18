@@ -3,15 +3,16 @@ import { test, expect } from "@playwright/test"
 for (const width of [390,1440]) {
   test("explore a seller's history and create a price drop watch at "+width,async ({page})=>{
     await page.setViewportSize({width,height:820})
-    const url="https://phones.example/s25"
+    const url="https://www.flipkart.com/samsung-s25-256gb/p/itm123456"
+    const amazon="https://www.amazon.in/dp/B123456789?tag=testing"
     await page.route("**/api/**",async route=>{
       const path=route.request().url().split("/api/")[1]
       if(path==="auth/me") return route.fulfill({json:{id:"user",email:"reader@example.org"}})
       if(path==="shopping/search") {
         expect(route.request().postDataJSON()).toEqual({product:"Samsung S25 256GB",currency:"INR",budget:"75000"})
         return route.fulfill({json:{configured:true,stores_total:4,stores_checked:3,offers:[
-          {url,title:"Samsung S25 256GB",price:"75000",direct:true,store:"Exact",in_stock:true,checked_at:"2026-01-01T00:00:00Z",history:[{price:"75000",at:"2026-01-01T00:00:00Z"}]},
-          {url,title:"Samsung S25 256GB",price:"75500",direct:true,store:"Phone Shop",history:[
+          {url,title:"Samsung S25 256GB",price:"75000",direct:true,store:"Flipkart",in_stock:true,checked_at:"2026-01-01T00:00:00Z",history:[{price:"75000",at:"2026-01-01T00:00:00Z"}]},
+          {url:amazon,title:"Samsung S25 256GB",price:"75500",direct:true,store:"Amazon",history:[
             {price:"76000",at:"2026-01-01T00:00:00Z"},{price:"75500",at:"2026-01-02T00:00:00Z"}]},
         ]}})
       }
@@ -25,7 +26,7 @@ for (const width of [390,1440]) {
     await page.getByLabel("Maximum price").fill("75000")
     await click("Find products")
     await expect(page.getByText("Exact price")).toBeVisible()
-    await expect(page.getByRole("link",{name:"Exact"})).toHaveAttribute("href",url)
+    await expect(page.getByRole("link",{name:"Flipkart"})).toHaveAttribute("href",url)
     await expect(page.getByText(/Listed in stock/)).toBeVisible()
     await click("Refresh prices")
     await expect(page.getByText(/3 of 4 catalogues/)).toBeVisible()
@@ -36,8 +37,11 @@ for (const width of [390,1440]) {
     expect(await page.getByRole("dialog").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy()
     await expect(page.getByRole("link",{name:"Buy",exact:true})).toHaveCount(2)
     await expect(page.locator("article").first().getByRole("button",{name:"Set up watch"})).toHaveCount(0)
+    const buy=page.getByRole("link",{name:"Buy",exact:true})
+    await expect(buy.first()).toHaveAttribute("href",url)
+    await expect(buy.last()).toHaveAttribute("href",amazon)
     await click("Set up watch")
-    await expect(page.getByLabel("Website URL")).toHaveValue(url)
+    await expect(page.getByLabel("Website URL")).toHaveValue(amazon)
     await expect(page.getByLabel("Target price")).toHaveValue("75000")
     await expect(page.getByLabel("Price comparison")).toHaveValue("lte")
     await expect(page.getByLabel("I have permission",{exact:false})).not.toBeChecked()

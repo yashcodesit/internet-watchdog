@@ -36,7 +36,7 @@ from app.monitor import Snapshot
 from app.prices import catalog, direct_offer, ranked, record_price
 from app.schemas.observation import CheckContext, FailedCheck, Item, Text
 from app.security.passwords import AttemptLimiter
-from app.store_search import STORES, search_stores
+from app.store_search import STORES, amazon_enabled, search_stores
 from app.watches import (
     OwnedWatch,
     WebsiteDraft,
@@ -313,13 +313,14 @@ def shopping(query: ShoppingQuery, user: CurrentUser, db: Database):
     if not _limits.allow(f"shopping:{user.id}", 3) or not _limits.allow("shopping", 12):
         raise HTTPException(429, "Search limit reached.")
     db.rollback()
-    if not has_key:
+    if query.currency == "INR":
         fresh, checked = asyncio.run(search_stores(query.product))
         return {
             "configured": True,
             "unavailable": not checked,
             "stores_checked": checked,
-            "stores_total": len(STORES) + 2,
+            "stores_total": len(STORES) + 3 + int(amazon_enabled()),
+            "amazon_enabled": amazon_enabled(),
             "offers": catalog(db, owner, query, fresh),
         }
     country = {"INR": "in", "USD": "us", "GBP": "gb"}[query.currency]

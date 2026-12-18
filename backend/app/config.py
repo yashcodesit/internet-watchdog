@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     )
     telegram_bot_token: SecretStr | None = None
     serpapi_key: SecretStr | None = None
+    amazon_client_id: SecretStr | None = None
+    amazon_client_secret: SecretStr | None = None
+    amazon_partner_tag: str | None = None
+    amazon_tracking_approved: bool = False
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_from: EmailStr | None = None

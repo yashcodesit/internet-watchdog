@@ -111,7 +111,8 @@ def catalog(db, owner, query, fresh):
     )
     for row in rows:
         if (
-            row.listing in found
+            (query.currency == "INR" and re.search(r"amazon|flipkart", row.store, re.I))
+            or row.listing in found
             or not terms
             or not terms <= tokens(row.title + " " + row.store)
         ):

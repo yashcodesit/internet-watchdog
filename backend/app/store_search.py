@@ -12,10 +12,11 @@ from decimal import Decimal
 from time import monotonic
 
 import httpx
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, SoupStrainer
 from fastapi import HTTPException
 
 from app.adapters.html import croma_json
+from app.database import settings
 from app.websites import website_url
 
 STORES = (
@@ -288,7 +289,7 @@ def parse_prices(base, url, product, data):
         ) or not re.fullmatch(r"₹\s*[1-9]\d{0,11}", raw):
             continue
         name = logo["alt"].strip().title()
-        if not name:
+        if not name or re.search("amazon|flipkart", name, re.I):
             continue
         results.append(
             dict(
@@ -365,6 +366,191 @@ async def marketplace(client, base, product):
     return [item for group in groups if group for item in group]
 
 
+FLIPKART = "https://www.flipkart.com"
+# Additional known SKU paths when the catalogue omits a variant. Prices and
+# availability must still come from each corresponding product page.
+FLIPKART_PATHS = (
+    "/samsung-galaxy-s24-5g-snapdragon-onyx-black-128-gb/p/itm3469a7107606f",
+    "/samsung-galaxy-s24-5g-snapdragon-onyx-black-256-gb/p/itm0eb31619428e4",
+)
+
+
+def direct_offer(store, title, url, amount):
+    if not re.fullmatch(r"[1-9]\d{0,11}(?:\.\d{1,2})?", str(amount)):
+        return None
+    return dict(
+        store=store,
+        title=title[:180],
+        url=url,
+        price=str(amount),
+        direct=True,
+        in_stock=True,
+        checked_at=datetime.now(UTC).isoformat(),
+    )
+
+
+def flipkart_price(data, product, url):
+    soup = BeautifulSoup(
+        data, "lxml", parse_only=SoupStrainer("script", type="application/ld+json")
+    )
+    for tag in soup.select('script[type="application/ld+json"]'):
+        try:
+            payload = json.loads(tag.get_text(), parse_float=Decimal)
+        except ValueError:
+            continue
+        for row in payload if isinstance(payload, list) else [payload]:
+            if not isinstance(row, dict) or row.get("@type") != "Product":
+                continue
+            title = row.get("name")
+            offer = row.get("offers")
+            if (
+                not isinstance(title, str)
+                or not matches(product, title)
+                or not isinstance(offer, dict)
+            ):
+                continue
+            if (
+                offer.get("@type") == "Offer"
+                and offer.get("priceCurrency") == "INR"
+                and offer.get("availability")
+                in ("https://schema.org/InStock", "http://schema.org/InStock")
+            ):
+                return direct_offer("Flipkart", title, url, offer.get("price"))
+    return None
+
+
+async def flipkart(client, product):
+    # Discover product paths on Flipkart, then read the exact page Buy opens.
+    query = re.sub(r"\bsamsung\s+(?=s\d{2}\b)", "samsung galaxy ", product, flags=re.I)
+    query = re.sub(r"\b\d+\s*(gb|tb)\b", "", query, flags=re.I)
+    slug = re.sub("[^a-z0-9]+", "-", query.lower()).strip("-")
+    if not slug:
+        return []
+    failures = (httpx.HTTPError, TimeoutError, ValueError, RecursionError)
+    paths = [
+        p for p in FLIPKART_PATHS if matches(product, p.split("/")[1].replace("-", " "))
+    ]
+    try:
+        async with asyncio.timeout(7):
+            data = await download(client, f"{FLIPKART}/q/{slug}", 4_000_000)
+        soup = BeautifulSoup(data, "lxml", parse_only=SoupStrainer("a", href=True))
+        for a in soup.select('a[href*="/p/itm"]'):
+            path = a["href"].partition("?")[0].removeprefix(FLIPKART)
+            if not re.fullmatch(r"/[a-zA-Z0-9_-]+/p/itm[a-zA-Z0-9]+", path):
+                continue
+            if (
+                matches(product, path.split("/")[1].replace("-", " "))
+                and path not in paths
+            ):
+                paths.append(path)
+        # Include different capacities before additional colours.
+        variants = {}
+        for path in paths:
+            capacity = re.search(r"(\d+)-?(gb|tb)\b", path, re.I)
+            variants.setdefault(capacity.group(0) if capacity else "", path)
+        paths = list(dict.fromkeys([*variants.values(), *paths]))[:3]
+    except failures:
+        if not paths:
+            return None
+
+    async def read(path):
+        url = FLIPKART + path
+        try:
+            async with asyncio.timeout(7):
+                data = await download(client, url, 4_000_000)
+            return [flipkart_price(data, product, url)]
+        except failures:
+            return None
+
+    pages = await asyncio.gather(*(read(p) for p in paths))
+    if pages and all(page is None for page in pages):
+        return None
+    return [page[0] for page in pages if page and page[0]]
+
+
+def amazon_enabled():
+    return bool(
+        settings.amazon_tracking_approved
+        and settings.amazon_client_id
+        and settings.amazon_client_secret
+        and settings.amazon_partner_tag
+    )
+
+
+def amazon_prices(data, product):
+    result = []
+    for item in data["searchResult"]["items"][:10]:
+        try:
+            title = item["itemInfo"]["title"]["displayValue"]
+            url = item["detailPageURL"]
+            asin = item.get("asin") or item.get("ASIN")
+            if not (
+                isinstance(title, str)
+                and matches(product, title)
+                and re.fullmatch("[A-Z0-9]{10}", asin)
+                and re.fullmatch(
+                    r"https://www\.amazon\.in/(?:[A-Za-z0-9_-]+/)?dp/"
+                    + asin
+                    + r"/?(?:\?[^#\\\s]*)?",
+                    url,
+                )
+            ):
+                continue
+            for offer in item["offersV2"]["listings"]:
+                if offer.get("isBuyBoxWinner") is not True or offer["availability"][
+                    "type"
+                ] not in {"IN_STOCK", "INSTOCK", "INSTOCKSCARCE", "IN_STOCK_SCARCE"}:
+                    continue
+                money = offer["price"]["money"]
+                if money["currency"] == "INR" and (
+                    row := direct_offer("Amazon", title, url, money["amount"])
+                ):
+                    result.append(row)
+                    break
+        except (AttributeError, KeyError, TypeError):
+            continue
+    return result
+
+
+async def amazon(client, product):
+    if not amazon_enabled():
+        return None
+    try:
+        async with asyncio.timeout(12):
+            token = await client.post(
+                "https://api.amazon.co.uk/auth/o2/token",
+                json={
+                    "grant_type": "client_credentials",
+                    "scope": "creatorsapi::default",
+                    "client_id": settings.amazon_client_id.get_secret_value(),
+                    "client_secret": settings.amazon_client_secret.get_secret_value(),
+                },
+            )
+            access = token.raise_for_status().json()["access_token"]
+            response = await client.post(
+                "https://creatorsapi.amazon/catalog/v1/searchItems",
+                headers={
+                    "Authorization": f"Bearer {access}",
+                    "x-marketplace": "www.amazon.in",
+                },
+                json={
+                    "marketplace": "www.amazon.in",
+                    "partnerTag": settings.amazon_partner_tag,
+                    "keywords": product,
+                    "condition": "New",
+                    "resources": [
+                        "itemInfo.title",
+                        "offersV2.listings.price",
+                        "offersV2.listings.availability",
+                        "offersV2.listings.isBuyBoxWinner",
+                    ],
+                },
+            )
+            return amazon_prices(response.raise_for_status().json(), product)
+    except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError):
+        return None
+
+
 async def search_stores(product):
     async with httpx.AsyncClient(
         trust_env=False, timeout=7, headers={"User-Agent": "Internet-Watchdog/1.0"}
@@ -373,6 +559,8 @@ async def search_stores(product):
             *(read_store(client, host, product) for host in STORES),
             marketplace(client, SMART, product),
             marketplace(client, CROMA, product),
+            flipkart(client, product),
+            amazon(client, product),
         )
     return [offer for group in groups if group for offer in group], sum(
         g is not None for g in groups
