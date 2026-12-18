@@ -39,9 +39,8 @@ def apply_result(db: Session, batch: Batch, result: Result) -> None:
     source = db.get(Source, source_id, with_for_update={"read": True})
     if (
         source is None
-        or not source.enabled
-        or source.access_policy.get("reviewed") is not True
-        or source.access_policy.get("private")
+        or not source.permitted
+        or source.custom != batch.custom
         or source.canonical_url != str(batch.context.source_url)
         or ADAPTERS.get(source.adapter) is not type(batch.adapter)
     ):

@@ -3,7 +3,7 @@ export type Watch = {
   id: string
   source_id: string
   status: "active" | "paused"
-  condition: { kind: string; keyword?: string }
+  condition: { kind: string; keyword?: string; currency?: string; threshold?: string; operator?: string; in_stock?: boolean; require_in_stock?: boolean }
   interval_seconds: number
   alert_policy: { rearm: boolean; alert_initial: boolean }
   created_at: string
@@ -18,6 +18,8 @@ export type Source = {
 export type WatchDraft = {
   source_id: string
   condition: { kind: "keyword_appears"; keyword: string } | { kind: "text_changed" }
+    | { kind: "numeric_threshold"; threshold: string; currency: string; operator: string; require_in_stock: boolean }
+    | { kind: "stock"; in_stock: boolean }
   interval_seconds: number
   alert_policy: { rearm: boolean; alert_initial: boolean }
 }
@@ -28,6 +30,7 @@ export type WatchDetails = {
   state: "scheduled" | "checking" | "retrying" | "paused" | "failed" | "unavailable" | "unscheduled"
   last_check_at: string | null
   check_count: number
+  product_status?: string | null
   last_error: string | null
   next_check_at: string | null
 }
@@ -47,6 +50,11 @@ export type WatchEvent = {
 export function rule({condition}: Pick<Watch, "condition">) {
   if (condition.kind === "keyword_appears") return "Keyword “" + condition.keyword + "”"
   if (condition.kind === "text_changed") return "Text changes"
+  if (condition.kind === "stock") return condition.in_stock ? "Back in stock" : "Out of stock"
+  if (condition.kind === "numeric_threshold") {
+    const comparison = ({lt:"below", lte:"at or below", gt:"above", gte:"at or above"} as Record<string,string>)[condition.operator ?? "lt"]
+    return `Price ${comparison} ${condition.currency} ${condition.threshold}${condition.require_in_stock ? " and in stock" : ""}`
+  }
   return condition.kind.replaceAll("_", " ")
 }
 

@@ -68,11 +68,7 @@ def process_check(db: Session, watch_id: UUID, check: CheckResult) -> Decision:
     source = db.get(
         Source, check.source_id, with_for_update={"read": True}, populate_existing=True
     )
-    if (
-        not source.enabled
-        or not isinstance(source.access_policy, dict)
-        or source.access_policy.get("reviewed") is not True
-    ):
+    if not source.permitted:
         return Decision(skipped="blocked")
 
     state = db.get(WatchState, (watch_id, check.source_id), populate_existing=True)

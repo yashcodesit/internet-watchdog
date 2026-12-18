@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { ArrowRight, Check, Clock3, Globe2, Radar, X } from "lucide-react"
-import { api, ApiError, type Account, type Preview, type Source, type Watch, type WatchDraft } from "./api"
+import { api, ApiError, rule, type Account, type Preview, type Source, type Watch, type WatchDraft } from "./api"
 import { interval, units } from "./interval"
 
 const rules = [
   ["keyword_appears", "A keyword appears"],
   ["text_changed", "Text changes"],
+  ["numeric_threshold", "Price reaches a target"],
+  ["stock", "Stock availability changes"],
 ] as const
+
+const website: Source = { id: "custom", canonical_url: "", adapter: "html",
+  minimum_interval_seconds: 900, condition_kinds: rules.map(([kind]) => kind) }
 
 function options(source: Source) {
   return rules.filter(([kind]) => source.condition_kinds.includes(kind))
@@ -17,7 +22,7 @@ type Props = {
   accountId: string
   sources: Source[]
   close: () => void
-  saved: (watch: Watch) => void
+  saved: (watch: Watch, source?: Source) => void
   signedOut: (message: string) => void
 }
 
@@ -31,11 +36,11 @@ function Review({ preview, editing }: { preview: Preview; editing: boolean }) {
       <dt><Radar size={16}/>Alert when</dt>
       <dd>{condition.kind === "keyword_appears"
         ? <>“{condition.keyword}” appears in the title or text.</>
-        : "The title or text changes."}</dd>
+        : condition.kind === "text_changed" ? "The title or text changes." : rule(preview)}</dd>
       <dt><Clock3 size={16}/>Check interval</dt>
       <dd>{interval(preview.interval_seconds)}</dd>
     </dl>
-    <p>{editing ? "Changing the rule resets comparisons and keeps past events." : "The first check sets a baseline."} {alert_policy.rearm
+    <p>{editing ? "Changing the rule resets comparisons and keeps past events." : alert_policy.alert_initial ? "The first check can trigger an alert." : "The first check sets a baseline."} {alert_policy.rearm
       ? "You’ll be alerted each time the rule matches a new change."
       : "You’ll be alerted only on the first match per item."}</p>
   </div>
@@ -45,8 +50,18 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const available = sources.filter(s => options(s).length > 0)
+  if (!existing) available.push(website)
   const [sourceId, setSourceId] = useState(existing?.source_id ?? available[0]?.id)
   const source = available.find(s => s.id === sourceId)
+  const custom = sourceId === website.id
+  const [url, setUrl] = useState("")
+  const [authorized, setAuthorized] = useState(false)
+  const [currency, setCurrency] = useState(existing?.condition.currency ?? "INR")
+  const [threshold, setThreshold] = useState(existing?.condition.threshold ?? "")
+  const [operator, setOperator] = useState(existing?.condition.operator ?? "lt")
+  const [stock, setStock] = useState(existing?.condition.in_stock ?? true)
+  const [requireStock, setRequireStock] = useState(existing?.condition.require_in_stock ?? false)
+  const [initial, setInitial] = useState(existing?.alert_policy.alert_initial ?? false)
   const [kind, setKind] = useState(existing?.condition.kind ?? (source ? options(source)[0][0] : ""))
   const [keyword, setKeyword] = useState(existing?.condition.keyword ?? "")
   const initialUnit = existing ? units.find(([size]) => existing.interval_seconds % size === 0)![0] : 60
@@ -99,16 +114,27 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
         const { source_id, condition, interval_seconds, alert_policy } = preview
         saving = true
         const fields = { condition, interval_seconds, alert_policy }
-        saved(existing ? await api<Watch>("/watches/" + existing.id, fields, "PATCH")
+        if (custom) {
+          const watch = await api<Watch>("/websites", {url:preview.source.canonical_url, authorized, ...fields})
+          saved(watch, {...preview.source, id:watch.source_id})
+        } else saved(existing ? await api<Watch>("/watches/" + existing.id, fields, "PATCH")
           : await api<Watch>("/watches", { source_id, ...fields }))
       } else {
         const draft: WatchDraft = {
           source_id: source.id,
-          condition: kind === "keyword_appears" ? { kind, keyword: keyword.trim() } : { kind: "text_changed" },
+          condition: kind === "keyword_appears" ? { kind, keyword: keyword.trim() }
+            : kind === "numeric_threshold" ? {kind, currency: currency.toUpperCase(), threshold, operator, require_in_stock:requireStock}
+            : kind === "stock" ? {kind, in_stock:stock} : { kind: "text_changed" },
           interval_seconds: Number(amount) * unit,
-          alert_policy: { rearm, alert_initial: existing?.alert_policy.alert_initial ?? false },
+          alert_policy: { rearm, alert_initial: (kind === "stock" || kind === "numeric_threshold") && initial },
         }
-        setPreview(await api<Preview>("/watches/preview", draft))
+        if (custom) {
+          const {condition, interval_seconds, alert_policy} = draft
+          const result = await api<{url:string}>("/websites/preview", {
+            url:url.trim(), authorized, condition, interval_seconds, alert_policy,
+          })
+          setPreview({...draft,source:{...website,canonical_url:result.url}})
+        } else setPreview(await api<Preview>("/watches/preview", draft))
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -137,10 +163,20 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
       <button onClick={close}>Back to dashboard</button>
     </div> : <form onSubmit={submit} onChange={() => setError("")}>
       {preview ? <Review preview={preview} editing={!!existing}/> : <fieldset disabled={busy}>
-        <label htmlFor="watch-source">Source</label>
+        <div className="source-choice"><label htmlFor="watch-source">Source</label>
+          {!existing && !custom && <button type="button" onClick={() => selectSource(website.id)}>+ Enter website URL</button>}
+        </div>
         <select id="watch-source" disabled={!!existing} value={source.id} onChange={e => selectSource(e.target.value)}>
-          {available.map(s => <option key={s.id} value={s.id}>{s.canonical_url}</option>)}
+          {available.map(s => <option key={s.id} value={s.id}>{s.canonical_url || "Custom website"}</option>)}
         </select>
+        {custom && <>
+          <label htmlFor="watch-url">Website URL</label>
+          <input id="watch-url" type="url" required maxLength={2048} placeholder="https://example.org/notices"
+            value={url} onChange={e => setUrl(e.target.value)}/>
+          <small>Use the final public HTTPS page. No sign-in, secret links or JavaScript-only content.</small>
+          <label className="repeat"><input type="checkbox" required checked={authorized} onChange={e => setAuthorized(e.target.checked)}/>
+            I have permission to monitor this page automatically.</label>
+        </>}
         <label htmlFor="watch-kind">Alert when</label>
         <select id="watch-kind" value={kind} onChange={e => setKind(e.target.value)}>
           {options(source).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -149,7 +185,30 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
           <label htmlFor="watch-keyword">Keyword or phrase</label>
           <input type="text" id="watch-keyword" required value={keyword} placeholder="e.g. Results declared"
             onChange={e => setKeyword(e.target.value)}/>
-          <small>Matches the title or text regardless of capitalization.</small>
+          <small>Try “Results declared” or “Admissions open”. Matches the phrase regardless of case. Verify announcements with the publisher.</small>
+        </>}
+        {kind === "numeric_threshold" && <>
+          <label htmlFor="operator">Price comparison</label>
+          <select id="operator" value={operator} onChange={e => setOperator(e.target.value)}>
+            <option value="lt">Below</option><option value="lte">At or below</option>
+            <option value="gt">Above</option><option value="gte">At or above</option>
+          </select>
+          <label htmlFor="target">Target price</label>
+          <div className="frequency">
+            <input id="target" type="number" min="0" max="999999999999999" step="any" required value={threshold} onChange={e => setThreshold(e.target.value)}/>
+            <input aria-label="Currency code" required pattern="[A-Za-z]{3}" maxLength={3} value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())}/>
+          </div>
+          <label className="repeat"><input type="checkbox" checked={requireStock} onChange={e => setRequireStock(e.target.checked)}/>Only when in stock</label>
+        </>}
+        {kind === "stock" && <>
+          <label htmlFor="availability">Notify when</label>
+          <select id="availability" value={String(stock)} onChange={e => setStock(e.target.value === "true")}>
+            <option value="true">In stock</option><option value="false">Out of stock</option>
+          </select>
+        </>}
+        {(kind === "stock" || kind === "numeric_threshold") && <>
+          <small>Requires one product with a single structured offer (JSON-LD). Missing or ambiguous data won’t trigger an alert.</small>
+          <label className="repeat"><input type="checkbox" checked={initial} onChange={e => setInitial(e.target.checked)}/>Alert if the first check already matches</label>
         </>}
         <label htmlFor="watch-amount">Check every</label>
         <div className="frequency">

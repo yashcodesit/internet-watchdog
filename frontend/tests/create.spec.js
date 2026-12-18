@@ -16,6 +16,14 @@ async function setup(page, catalogue, saveStatus = 201) {
     if (request.method() === "POST") {
       expect(request.headers()["x-watchdog-request"]).toBe("1")
       const draft = request.postDataJSON()
+      if (path === "websites/preview") {
+        previews.push(draft)
+        return route.fulfill({json:draft})
+      }
+      if (path === "websites") {
+        saves.push(draft)
+        return route.fulfill({status:201,json:{...draft,id:"watch",source_id:"site",status:"active"}})
+      }
       if (path === "watches/preview") {
         previews.push(draft)
         const source = catalogue.find(s => s.id === draft.source_id)
@@ -72,13 +80,38 @@ for (const width of [1440, 390]) {
   })
 }
 
-test("empty catalogue explains the prerequisite and permits closing", async ({page}) => {
+test("empty catalogue offers a custom website and permits closing", async ({page}) => {
   const {previews, saves} = await setup(page, [])
-  await expect(page.getByRole("dialog")).toContainText("No supported sources")
+  await expect(page.getByLabel("Website URL")).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)
   expect([...previews,...saves]).toHaveLength(0)
 })
+
+for (const width of [390,1440]) {
+  test("custom website and target price at "+width, async ({page},info) => {
+    await page.setViewportSize({width,height:800})
+    const {previews,saves} = await setup(page,sources)
+    await page.getByRole("button",{name:/Enter website URL/}).click()
+    const dialog = page.getByRole("dialog")
+    const url = "https://shop.example/item"
+    await dialog.getByLabel("Website URL").fill(url)
+    await dialog.getByLabel("I have permission").check()
+    await dialog.getByLabel("Alert when").selectOption("numeric_threshold")
+    await dialog.getByLabel("Target price").fill("500")
+    await dialog.getByLabel("Only when in stock").check()
+    await page.screenshot({path:info.outputPath("custom.png")})
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+    await dialog.getByRole("button",{name:"Preview rule"}).click()
+    await expect(dialog).toContainText("Price below INR 500 and in stock")
+    expect(saves).toHaveLength(0)
+    await dialog.getByRole("button",{name:"Create watch"}).click()
+    await expect(page.getByRole("link")).toHaveAttribute("href",url)
+    expect(saves).toEqual(previews)
+    expect(saves[0]).toMatchObject({url, authorized:true,interval_seconds:900,
+      condition:{kind:"numeric_threshold",threshold:"500",require_in_stock:true}})
+  })
+}
 
 test("uncertain save cannot be resubmitted in the dialog", async ({page}) => {
   const {saves} = await setup(page, sources, 502)

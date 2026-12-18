@@ -12,6 +12,80 @@ pytestmark = pytest.mark.anyio
 HEADER = {"X-Watchdog-Request": "1"}
 
 
+async def test_custom_website_scope_and_access(client, db):
+    await sign_in(client, "subscriber@example.org")
+    payload = dict(
+        url="https://shop.example",
+        authorized=True,
+        interval_seconds=900,
+        condition=dict(
+            kind="numeric_threshold", operator="lt", currency="INR", threshold="500"
+        ),
+    )
+    for bad in [
+        {"authorized": False},
+        {"interval_seconds": 899},
+        {"url": "http://shop.example/"},
+        {"url": "https://127.0.0.1/"},
+        {"url": "https://user:password@shop.example/"},
+        {"url": "https://shop.example/?token=hidden"},
+        {"url": "https://jeemain.nta.nic.in/news"},
+    ]:
+        assert (
+            await client.post("/websites", headers=HEADER, json=payload | bad)
+        ).status_code == 422
+    preview = await client.post("/websites/preview", headers=HEADER, json=payload)
+    assert preview.json()["url"] == "https://shop.example/"
+    assert db.scalar(select(Source)) is None
+    response = await client.post("/websites", headers=HEADER, json=payload)
+    assert response.status_code == 201
+    watch = response.json()
+    assert db.scalar(select(Job.status)) == "pending"
+    assert (await client.get("/sources")).json()[0]["id"] == watch["source_id"]
+    path = "/watches/" + watch["id"]
+    product = Observation(
+        source_id=UUID(watch["source_id"]),
+        source_url=payload["url"],
+        fetched_at=datetime.now(UTC),
+        items=(Item(text="No offer"),),
+    )
+    process_check(db, UUID(watch["id"]), product)
+    db.commit()
+    details = (await client.get(path + "/details")).json()
+    assert "No single structured" in details["product_status"]
+    process_check(
+        db,
+        UUID(watch["id"]),
+        Observation(
+            source_id=product.source_id,
+            source_url=product.source_url,
+            fetched_at=product.fetched_at + timedelta(minutes=15),
+            items=(Item(text="Product", currency="INR", value=450, in_stock=True),),
+        ),
+    )
+    db.commit()
+    assert (await client.get(path + "/details")).json()[
+        "product_status"
+    ] == "INR 450 · In stock"
+    assert (
+        await client.patch(path, headers=HEADER, json={"condition": {"kind": "stock"}})
+    ).status_code == 200
+    await sign_in(client, "second@example.org")
+    assert (await client.get("/sources")).json() == []
+    assert (await client.get(path + "/details")).status_code == 404
+    copied = dict(
+        source_id=watch["source_id"],
+        interval_seconds=900,
+        condition={"kind": "text_changed"},
+    )
+    assert (
+        await client.post("/watches", headers=HEADER, json=copied)
+    ).status_code == 404
+    shared = await client.post("/websites", headers=HEADER, json=payload)
+    assert shared.json()["source_id"] == watch["source_id"]
+    assert db.scalar(select(func.count()).select_from(Job)) == 1
+
+
 async def sign_in(client, email):
     data = {"email": email, "password": "offline test phrase"}
     assert (
