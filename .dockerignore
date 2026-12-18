@@ -1,0 +1,12 @@
+**
+!backend/app/**/*.py
+!backend/migrations/**/*.py
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/alembic.ini
+!frontend/src/**
+!frontend/package*.json
+!frontend/vite.config.ts
+!frontend/index.html
+!frontend/tsconfig.json
+!deploy/Caddyfile

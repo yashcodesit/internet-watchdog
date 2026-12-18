@@ -13,7 +13,7 @@ engine = create_engine(
         "postgresql+psycopg",
         username=settings.postgres_user,
         password=settings.postgres_password.get_secret_value(),
-        host="127.0.0.1",
+        host=settings.postgres_host,
         port=settings.postgres_port,
         database=settings.postgres_db,
     ),

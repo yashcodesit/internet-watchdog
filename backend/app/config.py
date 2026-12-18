@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     )
 
     postgres_user: str
+    postgres_host: str = "127.0.0.1"
     postgres_db: str
     postgres_password: SecretStr = Field(min_length=1)
     postgres_port: int = Field(default=5433, ge=1, le=65535)
