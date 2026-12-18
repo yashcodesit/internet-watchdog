@@ -5,7 +5,25 @@ import { CreateWatch } from "./CreateWatch"
 import { interval } from "./interval"
 
 const pageSize = 5
-type Verification = { checked_at: string, message: string }
+type Reading = { checked_at: string, message: string }
+export type Verification = Reading & { condition: string }
+
+function Countdown({ until }: { until: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  const due = Date.parse(until)
+  const seconds = Math.ceil((due - now) / 1000)
+  const pending = seconds > 0
+  useEffect(() => {
+    if (!pending) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [pending])
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor(seconds / 60) % 60
+  return <small className="countdown" role="timer">{pending
+    ? [hours && hours + "h", (hours || minutes) && minutes + "m", seconds % 60 + "s"].filter(Boolean).join(" ") + " left"
+    : "Due now · Refresh for status"}</small>
+}
 const labels = {
   scheduled: "Scheduled", retrying: "Retry scheduled", checking: "Checking",
   unavailable: "Source unavailable", failed: "Checks stopped", paused: "Paused", unscheduled: "Not scheduled",
@@ -41,6 +59,8 @@ function History({ rows }: { rows: WatchEvent[] }) {
 }
 
 type Props = {
+  recent: Verification[]
+  remember: (result?: Verification) => void
   id: string
   accountId: string
   signedOut: (reason: string) => void
@@ -49,7 +69,7 @@ type Props = {
   close: () => void
 }
 
-export function WatchPanel({ id, accountId, signedOut, changed, removed, close }: Props) {
+export function WatchPanel({ id, accountId, signedOut, changed, removed, close, recent, remember }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [data, setData] = useState<WatchDetails>()
   const [rows, setRows] = useState<WatchEvent[]>([])
@@ -59,7 +79,8 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
   const [confirm, setConfirm] = useState(false)
   const [editing, setEditing] = useState(false)
   const [checking, setChecking] = useState(false)
-  const [verification, setVerification] = useState<Verification>()
+  const condition = JSON.stringify(data?.watch.condition)
+  const [verification, ...earlier] = recent.filter(result => result.condition === condition)
   const path = "/watches/" + id
 
   function report(err: unknown) {
@@ -71,10 +92,10 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
     if (busy) return
     setBusy(true)
     setChecking(true)
-    setVerification(undefined)
     setError("")
     try {
-      setVerification(await api<Verification>(path + "/check", {}))
+      const result = await api<Reading>(path + "/check", {})
+      remember({...result, condition})
     } catch (err) {
       report(err)
     } finally {
@@ -159,7 +180,8 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
           <div><dt>Monitoring</dt><dd>{labels[data.state]}</dd></div>
           <div><dt>Interval</dt><dd>{interval(data.watch.interval_seconds)}</dd></div>
           <div><dt>Last check</dt><dd>{data.last_check_at ? timestamp(data.last_check_at) : "No checks yet"}</dd></div>
-          <div><dt>Next check · estimate</dt><dd>{data.next_check_at ? timestamp(data.next_check_at)
+          <div><dt>Next check · estimate</dt><dd>{data.next_check_at ? <>{timestamp(data.next_check_at)}
+            <Countdown key={data.next_check_at} until={data.next_check_at}/></>
             : data.state === "checking" ? "In progress" : "Not scheduled"}</dd></div>
           <div><dt>Total checks</dt><dd>{data.check_count?.toLocaleString() ?? "—"}</dd></div>
           <div><dt>Repeat alerts</dt><dd>{data.watch.alert_policy.rearm ? "Enabled" : "First match only per item"}</dd></div>
@@ -177,6 +199,15 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
           {verification && <p className="verification"><strong>{verification.message}</strong><br/>
             Manual check · {timestamp(verification.checked_at)}</p>}
         </div>
+        {verification && <div className="recent-checks">
+          <details>
+            <summary>Manual checks this session ({earlier.length + 1})</summary>
+            <p>Up to five results. Reloading or signing out clears them.</p>
+            {[verification, ...earlier].map((result, index) =>
+              <p key={index}>{timestamp(result.checked_at)}<br/><strong>{result.message}</strong></p>)}
+            <button className="details-link" disabled={busy} onClick={() => remember()}>Clear manual history</button>
+          </details>
+        </div>}
         <div className="controls">
           <button className="outline" disabled={busy || (paused && !data.source)}
             onClick={() => update(paused ? "active" : "paused")}>
@@ -199,7 +230,7 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
         accountId={accountId} signedOut={signedOut} close={() => setEditing(false)}
         saved={watch => {
           setEditing(false)
-          setVerification(undefined)
+          remember()
           changed(watch)
           setData(undefined)
           void load()

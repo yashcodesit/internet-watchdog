@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { Activity, ArrowUpRight, CheckCircle2, ChevronRight, Globe2, LogOut, PauseCircle, Plus, Radar, RefreshCw, Search, Settings } from "lucide-react"
+import { Activity, ArrowUpRight, CheckCircle2, ChevronRight, Star, LogOut, PauseCircle, Plus, Radar, RefreshCw, Search, Settings } from "lucide-react"
 import { api, rule, type Account, type Watch, type Source } from "./api"
 import { CreateWatch } from "./CreateWatch"
 import { QuickCheck, type Preset } from "./QuickCheck"
 import { interval } from "./interval"
-import { WatchPanel } from "./WatchPanel"
+import { WatchPanel, type Verification } from "./WatchPanel"
 import { NotificationSettings } from "./NotificationSettings"
 
 type Props = { account: Account; brand: ReactNode; signedOut: (reason?: string) => void }
@@ -13,6 +13,15 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   const [data, setData] = useState<{ watches: Watch[]; sources: Source[] }>()
   const [filter, setFilter] = useState("all")
   const [query, setQuery] = useState("")
+  const [sort, setSort] = useState("newest")
+  const pinKey = "watchdog:pins:" + account.id
+  const [pins, setPins] = useState<string[]>(() => {
+    try {
+      const ids = JSON.parse(localStorage.getItem(pinKey) ?? "[]")
+      return Array.isArray(ids) ? ids.filter(id => typeof id === "string") : []
+    } catch { return [] }
+  })
+  const [history, setHistory] = useState<Record<string, Verification[]>>({})
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
@@ -23,6 +32,13 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   const [selected, setSelected] = useState<string>()
   const [created, setCreated] = useState(false)
   const loading = useRef(false)
+
+  function togglePin(id: string) {
+    const next = pins.includes(id) ? pins.filter(key => key !== id) : [...pins, id]
+    setPins(next)
+    try { localStorage.setItem(pinKey, JSON.stringify(next)) }
+    catch { setError("Browser storage is unavailable. Pins will reset on reload.") }
+  }
 
   const refresh = useCallback(async () => {
     if (loading.current) return
@@ -82,6 +98,15 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   const active = watches.filter(w => w.status === "active").length
   const results = watches.filter(w => (filter === "all" || filter === w.status) &&
     (rule(w) + " " + (sources.get(w.source_id) ?? "")).toLowerCase().includes(query.trim().toLowerCase()))
+  const pinned = new Set(pins)
+  results.sort((a,b) => {
+    const priority = Number(pinned.has(b.id)) - Number(pinned.has(a.id))
+    if (priority) return priority
+    if (sort === "interval") return a.interval_seconds - b.interval_seconds
+    if (sort === "site") return (sources.get(a.source_id) ?? "~").localeCompare(sources.get(b.source_id) ?? "~")
+    if (sort === "rule") return rule(a).localeCompare(rule(b))
+    return 0 // The API returns newest first.
+  })
 
   return <div className="dashboard">
     <header><div className="wrap top">{brand}
@@ -109,11 +134,17 @@ export function Dashboard({ account, brand, signedOut }: Props) {
       {creating && data && <CreateWatch accountId={account.id} sources={data.sources} prefill={preset}
         close={() => setCreating(false)} saved={addWatch} signedOut={signedOut}/>}
       {selected && <WatchPanel id={selected} accountId={account.id} signedOut={signedOut}
+        recent={history[selected] ?? []}
+        remember={result => setHistory(current => ({...current,
+          [selected]: result ? [result, ...(current[selected] ?? [])].slice(0,5) : [],
+        }))}
         close={() => setSelected(undefined)}
         changed={updated => setData(current => current && {
           ...current, watches: current.watches.map(w => w.id === updated.id ? updated : w),
         })}
         removed={() => {
+          if (pins.includes(selected)) togglePin(selected)
+          setHistory(current => ({...current, [selected]: []}))
           setData(current => current && {...current, watches: current.watches.filter(w => w.id !== selected)})
           setSelected(undefined)
         }}/>}
@@ -131,9 +162,16 @@ export function Dashboard({ account, brand, signedOut }: Props) {
         </div>
         <section className="panel">
           <div className="toolbar"><h2>{filter === "all" ? "Your watches" : filter === "active" ? "Active watches" : "Paused watches"}</h2>
-            {watches.length > 0 && <div className="field"><Search size={18}/>
+            {watches.length > 0 && <div className="watch-tools">
+              <select aria-label="Sort watches" value={sort} onChange={e => setSort(e.target.value)}>
+                <option value="newest">Newest first</option>
+                <option value="interval">Shortest interval</option>
+                <option value="site">Website A–Z</option>
+                <option value="rule">Rule A–Z</option>
+              </select>
+              <div className="field"><Search size={18}/>
               <input type="search" aria-label="Search watches" placeholder="Search watches" value={query} onChange={e => setQuery(e.target.value)}/>
-            </div>}
+            </div></div>}
           </div>
           {results.length === 0 ? <div className="empty" role="status">
             <Radar size={42}/>
@@ -143,7 +181,12 @@ export function Dashboard({ account, brand, signedOut }: Props) {
           </div> : <ul>{results.map(watch => {
             const url = sources.get(watch.source_id)
             return <li key={watch.id}>
-              <Globe2 aria-hidden size={22}/>
+              <button className="pin-watch" aria-pressed={pinned.has(watch.id)}
+                aria-label={(pinned.has(watch.id) ? "Unpin " : "Pin ") + rule(watch)}
+                title={pinned.has(watch.id) ? "Unpin watch" : "Pin to top"}
+                onClick={() => togglePin(watch.id)}>
+                <Star size={19} fill={pinned.has(watch.id) ? "currentColor" : "none"}/>
+              </button>
               <div><h3>{rule(watch)}</h3>
                 {url ? <a href={url} target="_blank" rel="noreferrer">{url} <ArrowUpRight size={14}/></a> : <p>Source unavailable</p>}
               </div>

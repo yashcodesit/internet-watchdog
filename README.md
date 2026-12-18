@@ -297,7 +297,11 @@ The worker cannot sign in, solve challenges or run scripts.
 
 ## Inspect and manage a watch
 
-Open **Watch details → Check now** for a fresh reading between scheduled checks, even while paused. The timestamped result stays in the open panel. It does not send alerts, change the scheduled check count, replace the comparison baseline or reset the timer. A site-wide cooldown or a server retry request may delay access. **Refresh details** reloads saved information without fetching the website.
+Star a watch to pin it above the others. Pins are specific to your account and browser. Sort by creation date, interval, website or rule within the pinned and unpinned groups.
+
+**Watch details** shows a live countdown to the estimated next check. Use **Refresh details** to reload saved information without fetching the website.
+
+Choose **Check now** for a fresh reading between scheduled checks, even while paused. The dashboard keeps the last five successful manual results per watch in memory until you clear them, edit the watch, reload or sign out. A manual check does not send alerts, change the scheduled check count, replace the comparison baseline or reset the timer. A site-wide cooldown or a server retry request may delay access.
 
 Select **Details** on a dashboard row to see the monitoring status,
 last processed check and estimated next check in your local time zone.
