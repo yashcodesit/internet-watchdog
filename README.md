@@ -36,7 +36,8 @@ conditions are met.
 
 ## Project Status
 
-Stage 7A records [local integration tests and resource measurements](docs/RELEASE_CHECKS.md).
+Stage 7B adds [production Compose, HTTPS and a recovery guide](docs/PRODUCTION.md).
+See the [local integration tests and resource measurements](docs/RELEASE_CHECKS.md).
 The dashboard supports registration and sign-in.
 Email is the primary alert channel. Telegram is optional.
 Create, preview and manage watches, filter by status and inspect past matches.

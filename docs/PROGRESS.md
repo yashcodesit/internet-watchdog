@@ -327,7 +327,7 @@ and verification against actual page layouts.
 ## Stage 7 — MVP release and deployment
 
 - [x] **7A** Run integration and security checks and measure resource usage.
-- [ ] **7B** Prepare production Compose, HTTPS, backups and recovery.
+- [x] **7B** Prepare production Compose, HTTPS, backups and recovery.
 - [ ] **7C** Evaluate hosting eligibility, quotas, uptime and billing safeguards.
 - [ ] **7D** Deploy to an approved independent host or demonstrate locally.
 - [ ] **7E** Run a 24-hour monitoring test and document limitations.
@@ -338,8 +338,15 @@ The [local release checks](RELEASE_CHECKS.md) cover the backend, dashboard,
 Mailpit, failure recovery and a simulated shared poll for 25 watches.
 Live browser tests now use temporary ports alongside the development app.
 
-### Next action — 7B
+### 7B verification
 
-Prepare production Compose, HTTPS, backups and a tested recovery procedure.
+The [production rehearsal](PRODUCTION.md) validated HTTPS through Caddy,
+cookie and origin checks, migrations, backups, restoration of a linked
+watch and refusal to overwrite an existing database. The installation
+used a separate loopback stack with external delivery disabled.
+
+### Next action — 7C
+
+Evaluate hosting eligibility, quotas, uptime, storage and billing safeguards.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
