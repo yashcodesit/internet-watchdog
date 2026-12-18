@@ -319,9 +319,12 @@ def shopping(query: ShoppingQuery, user: CurrentUser, db: Database):
             "configured": True,
             "unavailable": not checked,
             "stores_checked": checked,
-            "stores_total": len(STORES) + 3 + int(amazon_enabled()),
+            "stores_total": len(STORES) + 4,
+            "product_links": [o for o in fresh if o["price"] is None],
             "amazon_enabled": amazon_enabled(),
-            "offers": catalog(db, owner, query, fresh),
+            "offers": catalog(
+                db, owner, query, [o for o in fresh if o["price"] is not None]
+            ),
         }
     country = {"INR": "in", "USD": "us", "GBP": "gb"}[query.currency]
     try:

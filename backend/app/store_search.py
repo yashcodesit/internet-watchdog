@@ -551,6 +551,109 @@ async def amazon(client, product):
         return None
 
 
+# Model identifiers only. Never substitute a catalogue or comparison price.
+AMAZON_PRODUCTS = {
+    "B0CS68W626": "Samsung Galaxy S24 5G (Cobalt Violet, 8GB RAM, 128GB)",
+    "B0CS6H3Y9G": "Samsung Galaxy S24 5G (Cobalt Violet, 8GB RAM, 256GB)",
+    "B0CS5ZZMN8": "Samsung Galaxy S24 5G (Amber Yellow, 8GB RAM, 128GB)",
+    "B0DSBVGKVF": "Samsung Galaxy S25 5G (Icyblue, 12GB RAM, 256GB)",
+}
+AMAZON_HOME = "https://www.amazon.in"
+
+
+def amazon_candidates(data, product):
+    soup = BeautifulSoup(data, "lxml")
+    results = {}
+    for card in soup.select('[data-component-type="s-search-result"][data-asin]'):
+        asin = card.get("data-asin", "")
+        heading = card.select_one("h2")
+        if not heading or not re.fullmatch(r"B[A-Z0-9]{9}", asin):
+            continue
+        title = " ".join(heading.get_text(" ", strip=True).split())[:180]
+        if matches(product, title) and any(
+            f"/dp/{asin}" in a["href"] for a in card.select("a[href]")
+        ):
+            results[asin] = title
+    return results
+
+
+def amazon_page(data, asin, product):
+    soup = BeautifulSoup(data, "lxml")
+    name = soup.select_one("#productTitle")
+    selected = soup.select_one("input#ASIN[value]")
+    if not name or not selected or selected["value"] != asin:
+        return None
+    title = " ".join(name.get_text(" ", strip=True).split())[:180]
+    if not matches(product, title):
+        return None
+    stock = soup.select_one("#availability")
+    if (
+        not stock
+        or not re.search(r"\bin stock\b", stock.get_text(" ", strip=True), re.I)
+        or re.search(
+            r"out of stock|not in stock|unavailable",
+            stock.get_text(" ", strip=True),
+            re.I,
+        )
+    ):
+        return None
+    prices = set()
+    # Only the primary purchase box. Ignore crossed-out MRP, EMI and recommendations.
+    for node in soup.select(
+        "#corePriceDisplay_desktop_feature_div .priceToPay, #corePrice_feature_div .priceToPay"
+    ):
+        label = node.select_one(".a-offscreen")
+        text = label.get_text(strip=True) if label else ""
+        if not text:
+            whole = node.select_one(".a-price-whole")
+            symbol = node.select_one(".a-price-symbol")
+            cents = node.select_one(".a-price-fraction")
+            if not whole or not symbol:
+                continue
+            text = symbol.get_text(strip=True) + whole.get_text(strip=True).rstrip(".")
+            if cents:
+                text += "." + cents.get_text(strip=True)
+        if re.fullmatch(r"₹\s*[1-9][0-9,]*(?:\.\d{1,2})?", text):
+            prices.add(Decimal(text[1:].strip().replace(",", "")))
+    if len(prices) == 1:
+        return direct_offer("Amazon", title, f"{AMAZON_HOME}/dp/{asin}", prices.pop())
+    return None
+
+
+async def public_amazon(client, product):
+    failures = (httpx.HTTPError, TimeoutError, ValueError, RecursionError)
+    candidates = {}
+    query = re.sub(r"\bsamsung\s+(?=s\d{2}\b)", "Samsung Galaxy ", product, flags=re.I)
+    try:
+        async with asyncio.timeout(5):
+            url = httpx.URL(AMAZON_HOME + "/s", params={"k": query})
+            data = await download(client, url, 5_000_000)
+            candidates = amazon_candidates(data, product)
+    except failures:
+        pass
+    for asin, title in AMAZON_PRODUCTS.items():
+        if matches(product, title) and re.search(r"\bs\d{2}\b", product, re.I):
+            candidates.setdefault(asin, title)
+    if not candidates:
+        return None
+
+    async def read(asin):
+        url = f"{AMAZON_HOME}/dp/{asin}"
+        try:
+            async with asyncio.timeout(7):
+                data = await download(client, url, 5_000_000)
+            offer = amazon_page(data, asin, product)
+            if offer:
+                return offer
+        except failures:
+            pass
+        return dict(
+            store="Amazon", url=url, title=candidates[asin], direct=True, price=None
+        )
+
+    return await asyncio.gather(*(read(asin) for asin in list(candidates)[:3]))
+
+
 async def search_stores(product):
     async with httpx.AsyncClient(
         trust_env=False, timeout=7, headers={"User-Agent": "Internet-Watchdog/1.0"}
@@ -560,8 +663,11 @@ async def search_stores(product):
             marketplace(client, SMART, product),
             marketplace(client, CROMA, product),
             flipkart(client, product),
-            amazon(client, product),
+            amazon(client, product)
+            if amazon_enabled()
+            else public_amazon(client, product),
         )
     return [offer for group in groups if group for offer in group], sum(
-        g is not None for g in groups
+        g is not None and (not g or any(o["price"] is not None for o in g))
+        for g in groups
     )

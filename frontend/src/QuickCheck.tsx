@@ -7,8 +7,13 @@ import { PriceChart, type PricePoint } from "./PriceChart"
 
 export type Preset = { url: string; listing?:{title:string; url:string}; condition: Watch["condition"] }
 type Result = { url:string; title?:string; matched?:boolean | null; price?:string; in_stock?:boolean | null; error?:string; history?:PricePoint[] }
-type Shopping = { amazon_enabled?:boolean; stores_checked?:number; stores_total?:number; configured:boolean; unavailable?:boolean; offers:{title:string;url:string;price:string;store:string;direct:boolean;via?:string;checked_at?:string;in_stock?:boolean;saved?:boolean;history:PricePoint[]}[] }
+type Shopping = { product_links?:{title:string;url:string;store:string}[]; amazon_enabled?:boolean; stores_checked?:number; stores_total?:number; configured:boolean; unavailable?:boolean; offers:{title:string;url:string;price:string;store:string;direct:boolean;via?:string;checked_at?:string;in_stock?:boolean;saved?:boolean;history:PricePoint[]}[] }
 type Props = {accountId:string; initial:SearchDraft; record:(entry:SearchDraft)=>void; close:()=>void; signedOut:(message:string)=>void; watch:(preset:Preset)=>void}
+
+function amazonProductLink(url:string) {
+  const id=/^https:\/\/(?:www\.)?amazon\.in\/(?:[^/?#]+\/)?(?:dp|gp\/product)\/(B[A-Z0-9]{9})(?:[/?#]|$)/i.exec(url)?.[1]
+  return id ? "https://www.amazon.in/dp/"+id.toUpperCase() : undefined
+}
 
 export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Props) {
   const modal = useRef<HTMLDialogElement>(null)
@@ -159,9 +164,13 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
         {search.configured && <button type="button" disabled={busy} onClick={()=>submit()}>Refresh prices</button>}
       </div>}
       {search && search.stores_total && <small>{search.stores_checked} of {search.stores_total} catalogues responded. {fresh.length ? "Closest price per store first. Confirm the variant and final price at checkout." : ""}</small>}
-      {search?.amazon_enabled===false && <small>Amazon India prices are unavailable. Direct API access is not configured.</small>}
+      {!!search?.product_links?.length && <section className="amazon-links">
+        <strong>Amazon · Price unavailable</strong>
+        {search.product_links.map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.title} <ArrowUpRight size={15}/></a>)}
+      </section>}
+      {search?.amazon_enabled===false && !search.product_links?.length && !fresh.some(o=>o.store==="Amazon") && <small>No matching Amazon product could be verified.</small>}
       {search?.amazon_enabled && fresh.some(o=>o.store==="Amazon") && <small>As an Amazon Associate I earn from qualifying purchases.</small>}
-      {search && !fresh.length && <p>{search.unavailable ? "Stores could not be reached. Please retry." : !search.configured ? "Live search is unavailable for this currency." : "No matching prices returned. Try a shorter model name."}
+      {search && !fresh.length && (!search.product_links?.length || offers.length>0) && <p>{search.unavailable ? "Stores could not be reached. Please retry." : !search.configured ? "Live search is unavailable for this currency." : "No matching prices returned. Try a shorter model name."}
         {offers.length>0 && " Showing saved prices only."}</p>}
       {ordered.map((offer,i) => <article className="store-offer" key={offer.url+offer.store+i}>
         <div className="offer-heading">
@@ -180,7 +189,9 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
       {results.map(result => <article key={result.url}>
         <b>{result.title || result.url}</b>
         {result.title && <small>{result.url}</small>}
-        {result.error ? <p>{result.error}</p> : <>
+        {result.error && shopping && amazonProductLink(result.url)
+          ? <a href={amazonProductLink(result.url)} target="_blank" rel="noopener noreferrer">Price unavailable · View on Amazon <ArrowUpRight size={15}/></a>
+          : result.error ? <p>{result.error}</p> : <>
           <strong>{result.price ? money(result.price)+" · "+comparison(result.price) : result.matched ? "Keyword found" : "Keyword not found"}</strong>
           {result.history && <PriceChart points={result.history} currency={currency} target={budget}/>}
           {result.price && <small>{result.in_stock == null ? "Stock unknown" : result.in_stock ? "In stock" : "Out of stock"}</small>}

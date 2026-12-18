@@ -233,6 +233,12 @@ async def test_direct_store_prices(client, monkeypatch):
         )
         data = response.json()
         assert data["stores_checked"] == 3
+        assert data["product_links"]
+        assert all(
+            link["price"] is None
+            and link["url"].startswith("https://www.amazon.in/dp/")
+            for link in data["product_links"]
+        )
         assert [o["price"] for o in data["offers"]] == ["54999", "44999.00", "44999.00"]
         assert all(
             o["checked_at"] and o["in_stock"] and len(o["history"]) == i
@@ -362,3 +368,37 @@ async def test_direct_india_retailers(monkeypatch):
             and fk["url"] == stores.FLIPKART + path
             and fk["price"] == "48999"
         )
+
+
+async def test_amazon_public_prices_and_unavailable_links():
+    from app.store_search import amazon_page, public_amazon
+
+    listing = """<div data-component-type="s-search-result" data-asin="B123456789"><a href="/phone/dp/B123456789/ref=test"><h2>Example Phone 128GB</h2></a></div>"""
+    detail = """<span id="productTitle">Example Phone 128GB</span><input id="ASIN" value="B123456789">
+        <span id="availability">In Stock</span><div id="corePriceDisplay_desktop_feature_div">
+        <span class="priceToPay"><span class="a-offscreen">₹49,999</span></span>
+        <span class="a-text-price"><span class="a-offscreen">₹79,999</span></span></div>"""
+
+    def respond(request):
+        assert request.url.host == "www.amazon.in"
+        if request.url.path == "/s":
+            return httpx.Response(200, text=listing)
+        assert request.url.path == "/dp/B123456789"
+        return httpx.Response(200, text=detail)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        (offer,) = await public_amazon(client, "Example Phone")
+        assert (
+            offer["price"] == "49999"
+            and offer["url"] == "https://www.amazon.in/dp/B123456789"
+        )
+        assert not amazon_page(detail, "B000000000", "Example Phone")
+        assert not amazon_page(
+            detail.replace("In Stock", "Out of stock"), "B123456789", "Example Phone"
+        )
+        detail = detail.replace("priceToPay", "unrelated")
+        (link,) = await public_amazon(client, "Example Phone")
+        assert link["url"] == offer["url"] and link["price"] is None
+        detail = "<html>Access denied</html>"
+        assert (await public_amazon(client, "Example Phone")) == [link]
+        assert await public_amazon(client, "Unrelated model") is None
