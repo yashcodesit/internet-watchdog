@@ -36,7 +36,7 @@ conditions are met.
 
 ## Project Status
 
-Stage 6B adds offline result declaration detection for two notice layouts.
+Stage 6C adds exam, year and session filters for simulated result and admission notices.
 The dashboard supports registration and sign-in.
 Email is the primary alert channel. Telegram is optional.
 Create, preview and manage watches, filter by status and inspect past matches.
@@ -77,11 +77,27 @@ declaration or a change from a scheduled notice to a declaration can then
 trigger an event. Dates, speculation and unrelated notices do not qualify
 in the test cases.
 
-The `result_declared` rule requires the `official_notice` adapter on a
+The `result_declared` and `admission_open` rules require the `official_notice` adapter on a
 reviewed, enabled board. Both boards remain disabled. The parser uses
 headline patterns and has not been verified on live layouts. The registry
 import preserves existing rows, so earlier imports retain their original
 adapter until explicitly updated during operator review.
+
+For either rule, supply an optional exam or programme name, four-digit
+year and numbered session. Every supplied filter must match the same
+notice. Blank fields leave that dimension unrestricted. For example,
+this condition watches for an opening in one CUET application cycle.
+
+```json
+{"kind":"admission_open","exam":"CUET UG","year":2027,"session":2}
+```
+
+The name matches consecutive words regardless of case and punctuation.
+The matcher recognizes Class X and XII as Class 10 and 12 and sessions
+I–IV as 1–4. It ignores common publication dates when matching years.
+If a required year or session is missing, the watch skips the notice.
+These English patterns can miss unfamiliar wording. Custom website
+watches continue to use the generic page rules.
 
 ## Run the offline monitoring demo
 

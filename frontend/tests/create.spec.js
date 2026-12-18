@@ -124,6 +124,27 @@ test("declaration rule stays on approved notice boards", async ({page}) => {
   expect(saves[0].condition).toEqual({kind:"result_declared"})
 })
 
+for (const width of [390,1440]) {
+  test("filter an admission opening at "+width, async ({page}) => {
+    await page.setViewportSize({width,height:800})
+    const {saves} = await setup(page,[{...sources[0],adapter:"official_notice",condition_kinds:["result_declared","admission_open"]}])
+    const dialog = page.getByRole("dialog")
+    await dialog.getByLabel("Alert when").selectOption("admission_open")
+    await dialog.getByLabel("Exam or programme").fill("CUET UG")
+    await dialog.getByLabel("Year",{exact:true}).fill("2027")
+    await dialog.getByLabel("Session",{exact:true}).fill("2")
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+    await dialog.getByRole("button",{name:"Preview rule"}).click()
+    await expect(dialog).toContainText("Admissions or registration open · CUET UG · 2027 · Session 2")
+    await dialog.getByRole("button",{name:"Edit rule"}).click()
+    await expect(dialog.getByLabel("Exam or programme")).toHaveValue("CUET UG")
+    await dialog.getByRole("button",{name:"Preview rule"}).click()
+    await dialog.getByRole("button",{name:"Create watch"}).click()
+    await expect(dialog).toHaveCount(0)
+    expect(saves[0].condition).toEqual({kind:"admission_open",exam:"CUET UG",year:2027,session:2})
+  })
+}
+
 test("uncertain save cannot be resubmitted in the dialog", async ({page}) => {
   const {saves} = await setup(page, sources, 502)
   await page.getByLabel("Alert when").selectOption("text_changed")

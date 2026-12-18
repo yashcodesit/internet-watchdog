@@ -6,7 +6,7 @@ import pytest
 
 from app.adapters.base import observe
 from app.adapters.notices import NoticeAdapter, classify
-from app.evaluator.conditions import ResultDeclared
+from app.evaluator.conditions import AdmissionOpen, ResultDeclared
 from app.monitor import Monitor
 from app.notifications.templates import render
 from app.schemas.observation import CheckContext, FailedCheck
@@ -38,9 +38,9 @@ def test_headlines(title, status):
     assert classify(title) == status
 
 
-def run_board(url):
+def run_board(url, rule=None):
     source_id = uuid4()
-    monitor = Monitor(uuid4(), source_id, ResultDeclared())
+    monitor = Monitor(uuid4(), source_id, rule or ResultDeclared())
 
     def step(day, body):
         context = CheckContext(
@@ -52,6 +52,63 @@ def run_board(url):
         return monitor.process(check)
 
     return step
+
+
+def notice(title, slug="exam"):
+    return f'<h5>Latest @ NTA</h5><table><tr><td>{title}</td><td><a href="/{slug}.pdf">Read More</a></td></tr></table>'.encode()
+
+
+@pytest.mark.parametrize(
+    "headline",
+    [
+        "JEE Main 2026 Session II results declared",
+        "JEE Main 2027 Session 12 results declared",
+        "JEE Main 2027 results declared",
+        "JEE Advanced 2027 Session II results declared",
+        "JEE Main 2027 Session 2 results expected",
+        "JEE Main Session II results declared 02/04/2027",
+        "JEE Main Session II results declared April 2, 2027",
+        "JEE Main 2027 Session 2 & 3 results declared",
+        "JEE Main 2027 Session 1 and Session 2 results declared",
+    ],
+)
+def test_all_filters_must_match_the_same_notice(headline):
+    step = run_board(NTA, ResultDeclared(exam="JEE Main", year=2027, session=2))
+    assert not step(0, notice("Calendar", "other")).events
+    assert not step(1, notice(headline)).events
+    (event,) = step(2, notice("JEE (Main) 2027 Session-II results declared")).events
+    assert event.condition.session == 2
+    assert not step(3, notice("JEE Main 2027 Session 2 results declared")).events
+
+
+def test_class_number_aliases_preserve_boundaries():
+    step = run_board(NTA, ResultDeclared(exam="Class 12"))
+    assert not step(0, notice("Calendar")).events
+    assert not step(1, notice("Class X results declared")).events
+    assert len(step(2, notice("Class XII results declared")).events) == 1
+
+
+def test_admission_requires_current_opening():
+    step = run_board(NTA, AdmissionOpen(exam="CUET UG", year=2027))
+    for day, title in enumerate(
+        [
+            "Exam calendar",
+            "CUET UG 2027 applications open tomorrow",
+            "CUET UG 2027 registrations have closed",
+            "CUET PG 2027 admissions open",
+            "CUET UG 2027 results declared",
+            "CUET UG 2027 registration open for objections",
+            "CUET UG 2027 applications expected to open soon",
+            "CUET UG 2027 applications open next Monday",
+            "CUET UG 2027 webinar registration open",
+        ]
+    ):
+        assert not step(day, notice(title)).events
+    (event,) = step(
+        9, notice("CUET (UG) 2027 applications are now open", "apply")
+    ).events
+    assert "Admissions or registration open" in render(event).text
+    assert not step(10, notice("CUET UG 2027 applications open", "apply")).events
 
 
 def test_cbse_edited_notice_and_failed_read():

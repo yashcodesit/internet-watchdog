@@ -1,4 +1,5 @@
 import operator
+import re
 from collections import Counter
 from enum import Enum
 from unicodedata import normalize
@@ -6,8 +7,8 @@ from unicodedata import normalize
 from app.evaluator.conditions import (
     Condition,
     KeywordAppears,
+    NoticeRule,
     NumericThreshold,
-    ResultDeclared,
     Stock,
 )
 from app.schemas.observation import CheckResult, FailedCheck, Item, Observation
@@ -55,15 +56,57 @@ def item_key(item: Item) -> ItemKey:
     return None
 
 
+def _words(text: str) -> str:
+    tokens = " ".join(re.findall(r"[^\W_]+", normalize("NFKC", text).casefold()))
+    tokens = re.sub(r"\bclass xii\b", "class 12", tokens)
+    return re.sub(r"\bclass x\b", "class 10", tokens)
+
+
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+_DAY = r"\d{1,2}(?:st|nd|rd|th)?"
+_PUBLICATION_DATE = re.compile(
+    rf"\b(?:\d{{1,2}}[./-]\d{{1,2}}[./-]\d{{4}}|\d{{4}}-\d{{2}}-\d{{2}}|"
+    rf"(?:{_DAY} {_MONTH}|{_MONTH} {_DAY}),? \d{{4}})\b",
+    re.I,
+)
+
+
+def _matches_notice(rule: NoticeRule, item: Item) -> bool:
+    status = "declared" if rule.kind == "result_declared" else "admission_open"
+    if item.notice_status != status or not item.link or not item.title:
+        return False
+    # A publication timestamp does not identify the exam cycle.
+    text = _PUBLICATION_DATE.sub("", item.title)
+    title = _words(text)
+    if rule.exam:
+        exam = _words(rule.exam)
+        if not exam or f" {exam} " not in f" {title} ":
+            return False
+    if rule.year and set(re.findall(r"\b(?:19|20|21)\d{2}\b", title)) != {
+        str(rule.year)
+    }:
+        return False
+    if rule.session:
+        if re.search(
+            r"\bsession[ -]+(?:\d+|[iv]+)\s*(?:and|&|/|,)\s*(?:\d{1,2}|[iv]+)\b",
+            text,
+            re.I,
+        ):
+            return False
+        roman = {"i": 1, "ii": 2, "iii": 3, "iv": 4}
+        sessions = re.findall(r"\bsession (?:no )?([0-9]{1,2}|i{1,3}|iv)\b", title)
+        if {int(s) if s.isdigit() else roman[s] for s in sessions} != {rule.session}:
+            return False
+    return True
+
+
 def _evaluate_item(rule: Condition, item: Item, prior: Item | None) -> Outcome:
-    if isinstance(rule, ResultDeclared):
+    if isinstance(rule, NoticeRule):
         if item.notice_status is None or not item.link:
             return Outcome.UNKNOWN
         if prior is None:
             return Outcome.BASELINE
-        return _result(
-            item.notice_status == "declared" and prior.notice_status != "declared"
-        )
+        return _result(_matches_notice(rule, item) and not _matches_notice(rule, prior))
     if isinstance(rule, Stock):
         if item.in_stock is None:
             return Outcome.UNKNOWN
@@ -129,16 +172,14 @@ def evaluate_items(
         elif key in prior_by_key and prior_by_key[key] is None:
             outcomes.append(Outcome.UNKNOWN)
         elif (
-            isinstance(rule, (KeywordAppears, ResultDeclared))
+            isinstance(rule, (KeywordAppears, NoticeRule))
             and key is not None
             and key not in prior_by_key
             and previous_keys == {key[0]}
             and (item.title or item.text)
         ):
-            if isinstance(rule, ResultDeclared):
-                outcomes.append(
-                    _result(item.notice_status == "declared" and item.link is not None)
-                )
+            if isinstance(rule, NoticeRule):
+                outcomes.append(_result(_matches_notice(rule, item)))
             else:
                 outcomes.append(_result(_contains(rule, item)))
         else:

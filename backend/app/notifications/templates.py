@@ -31,6 +31,8 @@ def _headline(event: Event) -> str:
     rule = event.condition
     if rule.kind == "result_declared":
         return "Exam result declaration published"
+    if rule.kind == "admission_open":
+        return "Admissions or registration open"
     if isinstance(rule, KeywordAppears):
         return f"Found “{_excerpt(_clean(rule.keyword), limit=80)}”"
     if isinstance(rule, Stock):

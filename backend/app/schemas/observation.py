@@ -18,7 +18,7 @@ from pydantic import (
 )
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-NoticeStatus = Literal["declared", "scheduled", "uncertain", "other"]
+NoticeStatus = Literal["declared", "admission_open", "scheduled", "uncertain", "other"]
 
 
 class Item(BaseModel):

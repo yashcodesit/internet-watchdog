@@ -17,6 +17,11 @@ BOARDS = {
 }
 
 _RESULT = re.compile(r"\b(?:results?|scores?|scorecards?)\b")
+_ADMISSION = re.compile(
+    r"\b(?:admissions?|applications?|registrations?) (?:are |is |have been |has been )?"
+    r"(?:now )?(?:open|opened|reopened|started|live|underway)\b"
+    r"|\b(?:invites applications|applications (?:are )?invited) for admissions?\b"
+)
 _UNCONFIRMED = re.compile(
     r"\b(?:not|no|never|expected|likely|tentative(?:ly)?|rumou?rs?|fake|false|"
     r"unconfirmed|speculation|might|could|may (?:be|declare|release|announce)|denies|clarification|withdrawn|"
@@ -37,7 +42,8 @@ _DECLARED = re.compile(
 def classify(headline: str) -> NoticeStatus:
     text = " ".join(normalize("NFKC", headline).casefold().split())
     text = re.sub(r"^(?:press release|public notice)\s*[:–-]\s*", "", text)
-    if not _RESULT.search(text):
+    admission = _ADMISSION.search(text)
+    if not _RESULT.search(text) and not admission:
         return "other"
     if _UNCONFIRMED.search(text):
         return "uncertain"
@@ -49,6 +55,15 @@ def classify(headline: str) -> NoticeStatus:
         text,
     ):
         return "uncertain"
+    if admission:
+        if _RESULT.search(text) or re.search(
+            r"\b(?:closed|closing|deadline|extended|withdrawal|revaluation|rechecking|"
+            r"objections?|challenges?|recruitment|jobs?|tenders?|vacancies|webinars?|workshops?|"
+            r"open (?:on|from|next|starting|in|this|by)|open \d{1,2})\b",
+            text,
+        ):
+            return "uncertain"
+        return "admission_open"
     return "declared" if _DECLARED.search(text) else "uncertain"
 
 

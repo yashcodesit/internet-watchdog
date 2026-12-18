@@ -9,6 +9,7 @@ const rules = [
   ["numeric_threshold", "Price reaches a target"],
   ["stock", "Stock availability changes"],
   ["result_declared", "Exam result declaration published"],
+  ["admission_open", "Admissions or registration open"],
 ] as const
 
 const website: Source = { id: "custom", canonical_url: "", adapter: "html",
@@ -65,6 +66,9 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
   const [initial, setInitial] = useState(existing?.alert_policy.alert_initial ?? false)
   const [kind, setKind] = useState(existing?.condition.kind ?? (source ? options(source)[0][0] : ""))
   const [keyword, setKeyword] = useState(existing?.condition.keyword ?? "")
+  const [exam, setExam] = useState(existing?.condition.exam ?? "")
+  const [year, setYear] = useState(String(existing?.condition.year ?? ""))
+  const [session, setSession] = useState(String(existing?.condition.session ?? ""))
   const initialUnit = existing ? units.find(([size]) => existing.interval_seconds % size === 0)![0] : 60
   const [unit, setUnit] = useState<number>(initialUnit)
   const [amount, setAmount] = useState(String(existing ? existing.interval_seconds / initialUnit :
@@ -124,7 +128,10 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
         const draft: WatchDraft = {
           source_id: source.id,
           condition: kind === "keyword_appears" ? { kind, keyword: keyword.trim() }
-            : kind === "result_declared" ? {kind}
+            : kind === "result_declared" || kind === "admission_open" ? {
+              kind, exam: exam.trim() || undefined, year: year ? Number(year) : undefined,
+              session: session ? Number(session) : undefined,
+            }
             : kind === "numeric_threshold" ? {kind, currency: currency.toUpperCase(), threshold, operator, require_in_stock:requireStock}
             : kind === "stock" ? {kind, in_stock:stock} : { kind: "text_changed" },
           interval_seconds: Number(amount) * unit,
@@ -183,6 +190,20 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
         <select id="watch-kind" value={kind} onChange={e => setKind(e.target.value)}>
           {options(source).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
+        {(kind === "result_declared" || kind === "admission_open") && <>
+          <label htmlFor="notice-exam">Exam or programme</label>
+          <input id="notice-exam" maxLength={100} value={exam} placeholder="e.g. JEE Main, Class XII or CUET UG"
+            onChange={e => setExam(e.target.value)}/>
+          <div className="notice-filters">
+            <div><label htmlFor="notice-year">Year</label>
+              <input type="number" id="notice-year" min={1900} max={2199} placeholder="Any year" value={year}
+                onChange={e => setYear(e.target.value)}/></div>
+            <div><label htmlFor="notice-session">Session</label>
+              <input type="number" id="notice-session" min={1} max={99} placeholder="Any session" value={session}
+                onChange={e => setSession(e.target.value)}/></div>
+          </div>
+          <small>All filters are optional. Each one you enter must appear in the same notice.</small>
+        </>}
         {kind === "keyword_appears" && <>
           <label htmlFor="watch-keyword">Keyword or phrase</label>
           <input type="text" id="watch-keyword" required value={keyword} placeholder="e.g. Results declared"
