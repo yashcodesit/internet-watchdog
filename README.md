@@ -277,16 +277,28 @@ a host cooldown with the worker and allow ten checks per account per minute
 on one API process. They create no watch, event or notification.
 
 For product discovery, enter a model name without links. **Find products**
-and **Refresh prices** request current listings. Without a provider key,
+and **Refresh prices** request current listings.
 INR searches send the product name to the public WooCommerce Store APIs at
 maxstores.in, sevensense.in, www.designinfo.in and neuralsystemsindia.com.
 They also match the name against Croma and Smartprix catalogue URLs, cached
 for six hours. Selected categories include phones, laptops, TV and audio.
 Each search reads up to three matching product pages from each index. Croma
 coverage also includes selected SKU links where its index only lists product
-families. Amazon, Flipkart and other marketplace listings depend on Smartprix
-coverage. Buy links for those listings use Smartprix redirects. Prices are
-read on demand and may lag the retailer or depend on delivery location.
+families. Flipkart searches use its public catalogue and check up to three matching
+product pages for in-stock INR offers. Buy links go to those exact pages.
+Smartprix results for Amazon and Flipkart are excluded. Other comparison
+listings use **View offer**. Prices are read on demand and may vary by location.
+
+Amazon India requires [Creators API access](https://affiliate-program.amazon.in/creatorsapi/docs/en-us/get-started/using-curl)
+and Amazon’s agreement to allow a price tracking site under its
+[participation requirements](https://affiliate-program.amazon.in/help/operating/participation/).
+After approval, set `AMAZON_CLIENT_ID`, `AMAZON_CLIENT_SECRET` (version 3.2),
+`AMAZON_PARTNER_TAG` and `AMAZON_TRACKING_APPROVED=true` in the backend
+`.env` and restart the API. Never commit credentials. Amazon Buy links
+use the returned amazon.in product URL with the matching ASIN and partner tag.
+Without access, the app omits Amazon offers. This integration covers on-demand
+shopping results. Scheduled watches still depend on public page access.
+
 Buy opens the listing without placing an order. Above budget, **Set up watch**
 also opens a price alert form. For indirect links, paste the final retailer
 URL. Scheduled checks require public, accessible structured offers. Some retailers including Croma may block the scheduled reader even when search returns a price.
@@ -295,7 +307,7 @@ The budget stays local. Results show the nearest matching listing
 from each responding seller first, followed by additional variants. Retailers
 may cache listings. Confirm the exact model and checkout price on their sites.
 A search with no fresh matches falls back to clearly marked saved readings
-from up to 250 recent listings. For Google Shopping instead, or for live
+from up to 250 recent listings. For Google Shopping in
 USD and GBP searches, an operator can set `SERPAPI_KEY` in the backend
 environment and restart the API. This sends the product query and market
 to [SerpApi](https://serpapi.com/google-shopping-api) and can consume paid
