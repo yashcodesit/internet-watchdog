@@ -276,7 +276,7 @@ Direct checks use the same site restrictions as custom watches. They share
 a host cooldown with the worker and allow ten checks per account per minute
 on one API process. They create no watch, event or notification.
 
-For product discovery, enter a model name without links. **Find products**
+For product discovery, enter a product description, brand or model without links. **Find products**
 and **Refresh prices** request current listings.
 INR searches send the product name to the public WooCommerce Store APIs at
 maxstores.in, sevensense.in, www.designinfo.in and neuralsystemsindia.com.
@@ -290,12 +290,17 @@ Smartprix results for Amazon and Flipkart are excluded. Other comparison
 listings use **View offer**. Prices are read on demand and may vary by location.
 
 Without API credentials the app tries Amazon India's public search and up to
-three product pages per query. Selected Galaxy S24 and S25 product IDs are
-also available when discovery fails. Only an in-stock primary offer with
+three product pages per query. Amazon and Flipkart discovery work across
+categories, including books, shoes, home goods and electronics. The server
+remembers matching listing IDs and titles per account and search in a bounded
+in-memory cache for up to 24 hours after discovery. Previously known Galaxy
+SKU links are also available. Refresh always requests prices again.
+Only an in-stock primary Amazon offer with
 a matching title and selected ASIN can supply a price. If the price cannot
 be verified, the product link appears separately without a watch or price
-history reading. No matching ID means no direct link. Public pages can be
-blocked or change format.
+history reading. Flipkart also shows links for unpriced listings. When no
+product link can be verified, **Search Amazon** or **Search Flipkart** opens the
+retailer search for that query. Public pages can be blocked or change format.
 
 The optional Amazon Associates integration requires [Creators API access](https://affiliate-program.amazon.in/creatorsapi/docs/en-us/get-started/using-curl)
 and Amazon’s agreement to allow a price tracking site under its

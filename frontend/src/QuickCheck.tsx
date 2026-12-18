@@ -11,7 +11,7 @@ type Shopping = { product_links?:{title:string;url:string;store:string}[]; amazo
 type Props = {accountId:string; initial:SearchDraft; record:(entry:SearchDraft)=>void; close:()=>void; signedOut:(message:string)=>void; watch:(preset:Preset)=>void}
 
 function amazonProductLink(url:string) {
-  const id=/^https:\/\/(?:www\.)?amazon\.in\/(?:[^/?#]+\/)?(?:dp|gp\/product)\/(B[A-Z0-9]{9})(?:[/?#]|$)/i.exec(url)?.[1]
+  const id=/^https:\/\/(?:www\.)?amazon\.in\/(?:[^/?#]+\/)?(?:dp|gp\/product)\/(B[A-Z0-9]{9}|[0-9]{9}[0-9X])(?:[/?#]|$)/i.exec(url)?.[1]
   return id ? "https://www.amazon.in/dp/"+id.toUpperCase() : undefined
 }
 
@@ -38,6 +38,11 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
   const money = (price:string) => Number(price).toLocaleString(currency==="INR"?"en-IN":undefined,{style:"currency",currency,minimumFractionDigits:0})
   const offers=search?.offers ?? []
   const fresh=offers.filter(o=>!o.saved)
+  const missingPrices=search?.product_links ?? []
+  const missingStores=currency==="INR" && search ? [
+    {name:"Amazon",url:"https://www.amazon.in/s?k="},
+    {name:"Flipkart",url:"https://www.flipkart.com/search?q="},
+  ].filter(({name})=>![...fresh,...missingPrices].some(o=>o.store===name)) : []
   const firstByStore=new Map<string,typeof offers[number]>()
   for(const offer of fresh) if(!firstByStore.has(offer.store)) firstByStore.set(offer.store,offer)
   const ordered=search?.stores_total && fresh.length
@@ -139,7 +144,7 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
           {query.trim() && <a className="search-external" onClick={()=>remember(true)} href={"https://www.google.com/search?q="+encodeURIComponent(query.trim())} target="_blank" rel="noreferrer">Search the web for this phrase <ArrowUpRight size={14}/></a>}
         </> : <>
           <label htmlFor="quick-product">Product name, model or link</label>
-          <input id="quick-product" maxLength={2048} value={query} placeholder="e.g. Sony WH-1000XM5" onChange={e => {setQuery(e.target.value);setPermission(false)}}/>
+          <input id="quick-product" maxLength={2048} value={query} placeholder="e.g. Logitech M170 or running shoes" onChange={e => {setQuery(e.target.value);setPermission(false)}}/>
           <label htmlFor="quick-budget">Maximum price or desired price</label>
           <div className="quick-budget">
             <input id="quick-budget" required type="number" min="0.01" max="9999999999999" step="0.01" value={budget} placeholder="25000" onChange={e => setBudget(e.target.value)}/>
@@ -149,7 +154,7 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
           </div>
           <label htmlFor="quick-links">Or compare store links</label>
           <textarea id="quick-links" rows={2} value={links} placeholder="Paste up to five product URLs, one per line" onChange={e => {setLinks(e.target.value); setPermission(false)}}/>
-          <small>{byName ? (currency==="INR" ? "Check Indian stores for current prices. Add storage or colour to narrow results." : "Search available shopping listings and saved prices.")
+          <small>{byName ? (currency==="INR" ? "Search by product, brand or model. Include the size, colour or capacity for a closer match." : "Search available shopping listings and saved prices.")
             : "Only pasted pages are checked. Use one link per store with a single structured offer. Verify the model yourself."}</small>
         </>}
         {!byName && (shopping || query.trim()) && <label className="repeat"><input type="checkbox" required checked={permission} onChange={e => setPermission(e.target.checked)}/>
@@ -164,11 +169,10 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
         {search.configured && <button type="button" disabled={busy} onClick={()=>submit()}>Refresh prices</button>}
       </div>}
       {search && search.stores_total && <small>{search.stores_checked} of {search.stores_total} catalogues responded. {fresh.length ? "Closest price per store first. Confirm the variant and final price at checkout." : ""}</small>}
-      {!!search?.product_links?.length && <section className="amazon-links">
-        <strong>Amazon · Price unavailable</strong>
-        {search.product_links.map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.title} <ArrowUpRight size={15}/></a>)}
-      </section>}
-      {search?.amazon_enabled===false && !search.product_links?.length && !fresh.some(o=>o.store==="Amazon") && <small>No matching Amazon product could be verified.</small>}
+      {[...new Set(missingPrices.map(item=>item.store))].map(store=><section key={store} className="amazon-links">
+        <strong>{store} · Price unavailable</strong>
+        {missingPrices.filter(link=>link.store===store).map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.title} <ArrowUpRight size={15}/></a>)}
+      </section>)}
       {search?.amazon_enabled && fresh.some(o=>o.store==="Amazon") && <small>As an Amazon Associate I earn from qualifying purchases.</small>}
       {search && !fresh.length && (!search.product_links?.length || offers.length>0) && <p>{search.unavailable ? "Stores could not be reached. Please retry." : !search.configured ? "Live search is unavailable for this currency." : "No matching prices returned. Try a shorter model name."}
         {offers.length>0 && " Showing saved prices only."}</p>}
@@ -185,6 +189,10 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
         {offer.store==="Croma" && Number(offer.price)>Number(budget) && <small>Croma may block scheduled checks. Use Refresh prices here if your watch cannot read the page.</small>}
         {actions(offer.url,offer.price,offer.direct,!offer.saved && offer.direct,offer.title)}
       </article>)}
+      {!!missingStores.length && <section className="amazon-links">
+        <small>No verified listing from {missingStores.map(s=>s.name).join(" or ")}. Search the store directly.</small>
+        {missingStores.map(({name,url})=><a key={name} target="_blank" rel="noopener noreferrer" href={url+encodeURIComponent(query.trim())}>Search {name} <ArrowUpRight size={15}/></a>)}
+      </section>}
       {byName && (search || error) && query.trim() && budget && <a href={searchUrl} target="_blank" rel="noreferrer">Search Google Shopping <ArrowUpRight size={14}/></a>}
       {results.map(result => <article key={result.url}>
         <b>{result.title || result.url}</b>

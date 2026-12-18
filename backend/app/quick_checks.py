@@ -314,7 +314,7 @@ def shopping(query: ShoppingQuery, user: CurrentUser, db: Database):
         raise HTTPException(429, "Search limit reached.")
     db.rollback()
     if query.currency == "INR":
-        fresh, checked = asyncio.run(search_stores(query.product))
+        fresh, checked = asyncio.run(search_stores(query.product, owner))
         return {
             "configured": True,
             "unavailable": not checked,

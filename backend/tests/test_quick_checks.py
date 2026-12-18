@@ -236,7 +236,9 @@ async def test_direct_store_prices(client, monkeypatch):
         assert data["product_links"]
         assert all(
             link["price"] is None
-            and link["url"].startswith("https://www.amazon.in/dp/")
+            and link["url"].startswith(
+                ("https://www.amazon.in/dp/", "https://www.flipkart.com/")
+            )
             for link in data["product_links"]
         )
         assert [o["price"] for o in data["offers"]] == ["54999", "44999.00", "44999.00"]
@@ -346,7 +348,7 @@ async def test_direct_india_retailers(monkeypatch):
                 },
             )
         assert request.url.host == "www.flipkart.com"
-        if request.url.path.startswith("/q/"):
+        if request.url.path == "/search":
             return httpx.Response(
                 200,
                 text=f'<a href="{path}?tracking=123">Model</a><a href="https://other.example{path}">Invalid</a>',
@@ -402,3 +404,67 @@ async def test_amazon_public_prices_and_unavailable_links():
         detail = "<html>Access denied</html>"
         assert (await public_amazon(client, "Example Phone")) == [link]
         assert await public_amazon(client, "Unrelated model") is None
+
+
+async def test_general_product_matching():
+    from app.store_search import amazon_candidates, matches
+
+    assert matches("Sony WH1000XM5", "Sony WH-1000XM5 headphones with case")
+    assert matches("Logitech M170", "Logitech M 170 optical mouse")
+    assert not matches("Logitech M170", "Logitech M1700 optical mouse")
+    assert matches("USB C cable", "USB-C cable 1 m")
+    assert matches("Kindle sleeve", "Protective sleeve for Kindle")
+    assert not matches("Kindle", "Case for Kindle Paperwhite")
+    assert not matches("Kindle", "Zorbes Sleeve for Kindle")
+    assert not matches("iPhone 16", "iPhone 16 Pro")
+    assert matches("Water bottle 500 ml", "Steel water bottle 500ml")
+    assert not matches("Water bottle 500ml", "Steel water bottle 750ml")
+    book = '<div data-asin="123456789X"><a href="/dp/123456789X"><h2>Example Book</h2></a></div>'
+    assert amazon_candidates(book, "Example Book") == {"123456789X": "Example Book"}
+    assert not amazon_candidates(
+        book.replace("/dp/123456789X", "/dp/0123456789"), "Example Book"
+    )
+
+
+async def test_catalogue_outage_uses_only_same_account_listing_links(monkeypatch):
+    from collections import OrderedDict
+
+    from app import store_search as stores
+
+    monkeypatch.setattr(stores, "_known", OrderedDict())
+    available = True
+
+    def respond(request):
+        if not available:
+            return httpx.Response(503)
+        if request.url.host == "www.flipkart.com":
+            assert request.url.params["q"] == "Nike running shoes"
+            return httpx.Response(
+                200, text='<a href="/nike-running-shoes/p/itm123abc?pid=123">Shoes</a>'
+            )
+        assert request.url.params["k"] == "Nike running shoes"
+        return httpx.Response(
+            200,
+            text='<div data-asin="B000000123"><a href="/dp/B000000123"><h2>Nike running shoes</h2></a></div>',
+        )
+
+    def route(request):
+        if request.url.path in ("/search", "/s"):
+            return respond(request)
+        return httpx.Response(503)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(route)) as client:
+        for source, link in (
+            (stores.public_amazon, "https://www.amazon.in/dp/B000000123"),
+            (
+                stores.flipkart,
+                "https://www.flipkart.com/nike-running-shoes/p/itm123abc",
+            ),
+        ):
+            available = True
+            (result,) = await source(client, "Nike running shoes", "owner")
+            assert result["price"] is None and result["url"] == link
+            available = False
+            assert await source(client, "Nike running shoes", "owner") == [result]
+            assert not await source(client, "Nike running shoes", "another")
+            assert not await source(client, "Travel bag", "owner")
