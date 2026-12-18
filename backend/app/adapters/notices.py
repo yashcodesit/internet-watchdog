@@ -32,6 +32,9 @@ _FUTURE = re.compile(
     r"dates?|timeline|next (?:week|month|year)|to be|to declare|to release|to announce)\b"
 )
 _DECLARED = re.compile(
+    r"^(?:notification of result declaration class\s*[-–—]?\s*(?:xii|x|10|12)\b"
+    r"|declaration of the result\s*/\s*nta scores for the joint entrance examination\b)"
+    r"|"
     r"^(?:cbse|nta|national testing agency) (?:has )?(?:declares|declared|announces|"
     r"announced|releases|released|publishes|published)\b.{0,140}\b(?:results?|scores?|scorecards?)\b"
     r"|\b(?:results?|scores?|scorecards?) (?:have been |has been |are |is )?"
@@ -47,11 +50,14 @@ def classify(headline: str) -> NoticeStatus:
         return "other"
     if _UNCONFIRMED.search(text):
         return "uncertain"
-    if _FUTURE.search(text):
+    if _FUTURE.search(text) or re.search(
+        r"\b(?:anticipated|forthcoming|planned|provisional timetable)\b", text
+    ):
         return "scheduled"
     if re.search(
         r"\b(?:before|ahead of|regarding|about|after|answer keys?|admit cards?|"
-        r"provisional|guidelines?|update|delay|when|how|whether|pending|yet|awaited)\b",
+        r"provisional|guidelines?|update|delay|when|how|whether|pending|yet|awaited|"
+        r"recruitment|tenders?|quiz|competition|mock test|revaluation|re-evaluation)\b",
         text,
     ):
         return "uncertain"
@@ -82,21 +88,27 @@ class NoticeAdapter:
         headings = [
             tag
             for tag in soup.select("h1,h2,h3,h4,h5,h6")
-            if " ".join(tag.stripped_strings).casefold()
+            if " ".join(tag.get_text(" ").split()).casefold()
             == f"latest @ {board}".casefold()
         ]
         if len(headings) != 1:
             raise ParseError("Missing or ambiguous notice section")
         section = headings[0].find_next_sibling()
+        if section and section.name in ("div", "section"):
+            children = section.find_all(recursive=False)
+            if len(children) != 1:
+                raise ParseError("Ambiguous notice layout")
+            section = children[0]
         if not section or section.name not in ("ul", "ol", "table"):
             raise ParseError("Unknown notice layout")
         notices: dict[str, Item] = {}
         for row in section.select("tr" if section.name == "table" else "li"):
-            if row.find("th"):
+            if row.find("th") and not row.find("td"):
                 continue
-            anchor = row.find("a", href=True)
-            if not anchor:
-                raise ParseError("Missing notice link")
+            anchors = row.find_all("a", href=True)
+            if len(anchors) != 1 or row.find(["table", "ul", "ol"]):
+                raise ParseError("Expected one notice per row")
+            anchor = anchors[0]
             href = str(anchor["href"]).strip()
             if not href or href.startswith("#"):
                 raise ParseError("Missing notice identity")
@@ -109,8 +121,20 @@ class NoticeAdapter:
                 or link.port != 443
             ):
                 raise ParseError("Unexpected notice destination")
-            title = " ".join(row.stripped_strings)
+            for stamp in row.select("time"):
+                if re.fullmatch(
+                    r"\d{1,2}[./-]\d{1,2}[./-]\d{4}", stamp.get_text(strip=True)
+                ):
+                    stamp.decompose()
+            title = " ".join(row.get_text(" ").split())
             if board == "NTA":
+                title = re.sub(
+                    r"^\d{1,2} (?:January|February|March|April|May|June|July|August|"
+                    r"September|October|November|December) \d{4} ",
+                    "",
+                    title,
+                    flags=re.I,
+                )
                 title = re.sub(r"\bread more$", "", title, flags=re.I).strip()
             if not title:
                 raise ParseError("Missing notice title")

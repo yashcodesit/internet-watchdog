@@ -71,12 +71,22 @@ _PUBLICATION_DATE = re.compile(
 )
 
 
+def _exam_year(match: re.Match[str]) -> str:
+    start, end = match.groups()
+    following = str(int(start) + 1)
+    return following if end in (following, following[-2:]) else match.group()
+
+
 def _matches_notice(rule: NoticeRule, item: Item) -> bool:
     status = "declared" if rule.kind == "result_declared" else "admission_open"
     if item.notice_status != status or not item.link or not item.title:
         return False
     # A publication timestamp does not identify the exam cycle.
     text = _PUBLICATION_DATE.sub("", item.title)
+    if rule.kind == "result_declared":
+        text = re.sub(
+            r"\b((?:19|20|21)\d{2})\s*[-–—/]\s*(\d{2}|\d{4})\b", _exam_year, text
+        )
     title = _words(text)
     if rule.exam:
         exam = _words(rule.exam)

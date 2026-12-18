@@ -161,3 +161,71 @@ def test_wrong_origin_and_ambiguous_links_fail_closed():
             source_id=uuid4(), source_url=url, fetched_at=datetime.now(UTC)
         )
         assert isinstance(observe(NoticeAdapter(), context, markup), FailedCheck)
+
+
+@pytest.mark.parametrize(
+    ("url", "filename", "rule", "wrong"),
+    [
+        (
+            CBSE,
+            "cbse_2026_release.html",
+            ResultDeclared(exam="Class 12", year=2026),
+            ResultDeclared(exam="Class XII", year=2025),
+        ),
+        (
+            NTA,
+            "nta_2025_release.html",
+            ResultDeclared(exam="JEE Main", year=2025),
+            ResultDeclared(exam="JEE Main", year=2025, session=1),
+        ),
+    ],
+)
+def test_historical_replay(url, filename, rule, wrong):
+    body = (FIXTURES / filename).read_bytes()
+    initial = (
+        (FIXTURES / "cbse_scheduled.html").read_bytes()
+        if url == CBSE
+        else notice("Examination calendar")
+    )
+    for selected, expected in [(rule, 1), (wrong, 0), (AdmissionOpen(), 0)]:
+        step = run_board(url, selected)
+        assert not step(0, initial).events
+        assert step(1, b"<main>Results declared</main>").skipped == "parse"
+        decision = step(2, body)
+        assert decision.skipped is None
+        assert len(decision.events) == expected
+        # Changing only the layout must not alert again.
+        changed = (
+            body.replace(b"<ol>", b"<ul>")
+            .replace(b"</ol>", b"</ul>")
+            .replace(b"<h4>", b"<h2>")
+            .replace(b"</h4>", b"</h2>")
+        )
+        again = step(3, changed)
+        assert again.skipped is None and not again.events
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "NTA declares staff recruitment results",
+        "JEE Main mock test results declared",
+        "Class X quiz results published",
+        "Notification of result declaration Class XII expected tomorrow",
+        "Declaration of the Result/NTA Scores for the Joint Entrance Examination scheduled next week",
+    ],
+)
+def test_unrelated_or_unconfirmed_publication(heading):
+    assert classify(heading) != "declared"
+
+
+def test_ambiguous_layout_preserves_the_last_known_release():
+    body = (FIXTURES / "cbse_2026_release.html").read_bytes()
+    step = run_board(CBSE)
+    assert not step(0, body).events
+    assert step(1, body.replace(b"</ol>", b"</ol><ul></ul>")).skipped == "parse"
+    assert (
+        step(2, body.replace(b"</li>", b'<a href="/other.pdf">Other</a></li>')).skipped
+        == "parse"
+    )
+    assert not step(3, body).events

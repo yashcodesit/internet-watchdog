@@ -36,7 +36,7 @@ conditions are met.
 
 ## Project Status
 
-Stage 6C adds exam, year and session filters for simulated result and admission notices.
+Stage 6D verifies result and admission monitoring with offline examples.
 The dashboard supports registration and sign-in.
 Email is the primary alert channel. Telegram is optional.
 Create, preview and manage watches, filter by status and inspect past matches.
@@ -76,6 +76,13 @@ documents. The first successful check establishes a baseline. A new
 declaration or a change from a scheduled notice to a declaration can then
 trigger an event. Dates, speculation and unrelated notices do not qualify
 in the test cases.
+
+The [historical fixtures](backend/tests/fixtures/notice_sources.md) use
+short excerpts from two publisher documents in simulated HTML layouts.
+For results, a consecutive academic year range such as 2025–26 matches
+the ending year. A paper number alone cannot satisfy a session filter.
+Unrecognized layouts or multiple document links in one row cause a failed
+check and preserve the last usable comparison.
 
 The `result_declared` and `admission_open` rules require the `official_notice` adapter on a
 reviewed, enabled board. Both boards remain disabled. The parser uses

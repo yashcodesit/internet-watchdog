@@ -1,5 +1,6 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -7,6 +8,8 @@ import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.adapters.base import observe
+from app.adapters.notices import NoticeAdapter
 from app.fetcher import Document, FetchError
 from app.models import (
     EventRecord,
@@ -19,7 +22,7 @@ from app.models import (
     WatchState,
 )
 from app.persistence import process_check
-from app.schemas.observation import Item, Observation
+from app.schemas.observation import CheckContext, Item, Observation
 from app.worker import checks, runner
 
 URL = "https://campus.example/notices"
@@ -59,6 +62,66 @@ def ready(isolated, watches, monkeypatch):
 
 def count(db, model):
     return db.scalar(select(func.count()).select_from(model))
+
+
+def test_release_queues_one_email_for_the_matching_class(
+    isolated, watches, monkeypatch
+):
+    from app.worker.scheduler import sync_schedule
+
+    fixtures = Path(__file__).parent / "fixtures"
+    url = "https://www.cbse.gov.in/cbsenew/cbse.html"
+    source_id, senior, junior = watches
+    with Session(isolated) as db, db.begin():
+        source = db.get(Source, source_id)
+        source.adapter = "official_notice"
+        source.canonical_url = url
+        start = db.scalar(select(func.clock_timestamp())) - timedelta(minutes=10)
+        for watch_id, exam in [(senior, "Class 12"), (junior, "Class 10")]:
+            watch = db.get(Watch, watch_id)
+            watch.condition_json = dict(kind="result_declared", exam=exam, year=2026)
+            db.add(
+                NotificationChannel(
+                    user_id=watch.user_id,
+                    channel_type="email",
+                    destination=f"{watch_id}@example.org",
+                    enabled=True,
+                    verified_at=start,
+                )
+            )
+        sync_schedule(db, source_id)
+        planned = (fixtures / "cbse_scheduled.html").read_bytes()
+        for index, body in enumerate(
+            [
+                planned.replace(b"will be declared tomorrow", b"calendar"),
+                planned.replace(b"XII results", b"XII 2026 results"),
+            ]
+        ):
+            context = CheckContext(
+                source_id=source_id,
+                source_url=url,
+                fetched_at=start + timedelta(minutes=index),
+            )
+            check = observe(NoticeAdapter(), context, body)
+            assert isinstance(check, Observation)
+            for watch_id in (senior, junior):
+                assert not process_check(db, watch_id, check).events
+        assert count(db, NotificationOutbox) == 0
+    request = AsyncMock(
+        return_value=Document(url, (fixtures / "cbse_2026_release.html").read_bytes())
+    )
+    monkeypatch.setattr(checks, "fetch", request)
+    assert asyncio.run(runner.run_once(isolated))
+    request.assert_awaited_once_with(
+        url, allowed_urls=frozenset({url}), follow_redirects=False
+    )
+    with Session(isolated) as db:
+        event = db.scalars(select(EventRecord)).one()
+        delivery = db.scalars(select(NotificationOutbox)).one()
+        assert event.watch_id == senior
+        assert event.evidence["after"]["notice_status"] == "declared"
+        assert delivery.event_id == event.id and delivery.status == "pending"
+        assert delivery.user_id == db.get(Watch, senior).user_id
 
 
 def test_worker_commits_per_owner_deliveries_once(isolated, watches, ready):

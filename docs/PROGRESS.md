@@ -284,7 +284,7 @@ provider credentials were used. Frontend lint, build and Ruff passed.
 - [x] **6A** Review candidate sources and record access policies.
 - [x] **6B** Add supported adapters and distinguish announcements from speculation.
 - [x] **6C** Add exam, year, session and admission filters.
-- [ ] **6D** Verify historical fixtures, layout changes and unrelated notices.
+- [x] **6D** Verify historical fixtures, layout changes and unrelated notices.
 
 ### 6A verification
 
@@ -314,9 +314,26 @@ publication dates, Class X and XII, numbered sessions and stored rule
 edits. Desktop and mobile tests preview and save filtered admissions
 watches on a simulated board. The live catalogue remains unchanged.
 
-### Next action — 6D
+### 6D verification and Stage 6 completion
 
-Verify historical examples, layout changes and unrelated notices.
-Keep live access disabled until the relevant policy issues are resolved.
+Replayed [historical CBSE and NTA headlines](../backend/tests/fixtures/notice_sources.md)
+in simulated layouts. Tests cover alternate containers, ambiguous links,
+unrelated announcements, session and academic year mismatches, and duplicate
+checks. In isolated PostgreSQL the simulated worker queued one email for
+the Class XII release and none for the expected date or Class X watch.
+No external message was sent. Live boards remain disabled pending permission
+and verification against actual page layouts.
+
+## Stage 7 — MVP release and deployment
+
+- [ ] **7A** Run integration and security checks and measure resource usage.
+- [ ] **7B** Prepare production Compose, HTTPS, backups and recovery.
+- [ ] **7C** Evaluate hosting eligibility, quotas, uptime and billing safeguards.
+- [ ] **7D** Deploy to an approved independent host or demonstrate locally.
+- [ ] **7E** Run a 24-hour monitoring test and document limitations.
+
+### Next action — 7A
+
+Run the full integration and security test suites and record resource use.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
