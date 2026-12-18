@@ -31,6 +31,7 @@ from app.evaluator.matching import (
 from app.fetcher import FetchError, fetch
 from app.models import HostLimit, Job, Source, WatchState
 from app.monitor import Snapshot
+from app.prices import catalog, direct_offer, ranked, record_price
 from app.schemas.observation import CheckContext, FailedCheck, Item, Text
 from app.security.passwords import AttemptLimiter
 from app.watches import (
@@ -41,7 +42,7 @@ from app.watches import (
     _source_id,
     preview_website,
 )
-from app.websites import check_robots
+from app.websites import check_robots, website_url
 from app.worker.checks import ADAPTERS, fetch_result, retry_deadline
 from app.worker.scheduler import host_key
 
@@ -212,7 +213,10 @@ def inspect_page(draft: PageCheck, user: CurrentUser, db: Database):
             f"Found {item.currency} {item.value}. Choose the same currency to compare.",
         )
     (outcome,) = evaluate_items(rule, (item,), ())
+    history = record_price(db, user.id, item.currency, direct_offer(url, item))
+    db.commit()
     return result | {
+        "history": history,
         "matched": None if outcome == Outcome.UNKNOWN else outcome == Outcome.MATCH,
         "price": str(item.value),
         "currency": item.currency,
@@ -236,11 +240,16 @@ def offers(data: dict, query: ShoppingQuery) -> list[dict]:
         if not isinstance(row, dict):
             continue
         try:
-            link = HttpUrl(row.get("product_link"))
-            if (
+            link = HttpUrl(row.get("link") or row.get("product_link"))
+            google = {"google.com", "google.co.in", "google.co.uk"}
+            direct = not any(
+                link.host == domain or link.host.endswith("." + domain)
+                for domain in google
+            )
+            if direct:
+                website_url(str(link))
+            elif (
                 link.scheme != "https"
-                or link.host
-                not in {"www.google.com", "www.google.co.in", "www.google.co.uk"}
                 or link.username
                 or link.password
                 or link.port != 443
@@ -251,20 +260,22 @@ def offers(data: dict, query: ShoppingQuery) -> list[dict]:
             if not str(row.get("price", "")).startswith(symbol):
                 continue
             price = Decimal(str(row.get("extracted_price")))
-            if not price.is_finite() or not 0 < price <= query.budget:
+            if not price.is_finite() or not 0 < price < 10**15:
                 continue
-        except (ValueError, ArithmeticError):
+        except (ValueError, ArithmeticError, HTTPException):
             continue
         if isinstance(row.get("title"), str) and isinstance(row.get("source"), str):
             results.append(
                 {
                     "title": row["title"][:180],
                     "store": row["source"][:100],
+                    "direct": direct,
+                    "product_id": str(row.get("product_id") or "")[:150],
                     "url": str(link),
                     "price": str(price),
                 }
             )
-    return sorted(results, key=lambda r: Decimal(r["price"]))[:10]
+    return ranked(results, query.budget)
 
 
 @router.post("/shopping/search")
@@ -272,8 +283,9 @@ def shopping(query: ShoppingQuery, user: CurrentUser, db: Database):
     if "://" in query.product:
         raise HTTPException(422, "Use the store link field for URLs.")
     key = settings.serpapi_key
+    owner = user.id
     if not key or not key.get_secret_value():
-        return {"configured": False, "offers": []}
+        return {"configured": False, "offers": catalog(db, owner, query, [])}
     if not _limits.allow(f"shopping:{user.id}", 3) or not _limits.allow("shopping", 12):
         raise HTTPException(429, "Search limit reached.")
     db.rollback()
@@ -296,7 +308,12 @@ def shopping(query: ShoppingQuery, user: CurrentUser, db: Database):
             if not isinstance(data, dict) or data.get("error"):
                 raise ValueError
     except (httpx.HTTPError, ValueError):
-        raise HTTPException(
-            422, "Shopping search is unavailable. Try the browser search."
-        ) from None
-    return {"configured": True, "offers": offers(data, query)}
+        return {
+            "configured": True,
+            "unavailable": True,
+            "offers": catalog(db, owner, query, []),
+        }
+    return {
+        "configured": True,
+        "offers": catalog(db, owner, query, offers(data, query)),
+    }

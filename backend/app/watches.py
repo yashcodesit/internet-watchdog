@@ -19,12 +19,14 @@ from app.fetcher import FetchError, validate_url
 from app.models import (
     EventRecord,
     ObservationRecord,
+    PriceSeries,
     Source,
     Watch,
     WatchSource,
     WatchState,
 )
 from app.monitor import Event
+from app.prices import listing_key
 from app.websites import MINIMUM, website_url
 from app.worker.scheduler import estimate_check, sync_schedule
 
@@ -101,6 +103,7 @@ class WatchDetails(BaseModel):
     last_check_at: datetime | None
     check_count: int
     product_status: str | None = None
+    price_history: list[dict] = Field(default_factory=list)
     last_error: str | None
     next_check_at: datetime | None
 
@@ -354,7 +357,12 @@ def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
             if available is not None:
                 facts.append("In stock" if available == "true" else "Out of stock")
             product_status = " · ".join(facts)
+    history = None
+    if info and rule["kind"] == "numeric_threshold":
+        key = listing_key({"direct": True, "url": info.canonical_url})
+        history = db.get(PriceSeries, (watch.user_id, key, rule["currency"]))
     return WatchDetails(
+        price_history=history.points if history else [],
         watch=_info(watch, source_id),
         source=info,
         state=state,

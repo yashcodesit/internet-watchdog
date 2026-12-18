@@ -110,6 +110,21 @@ class Watch(Base):
     )
 
 
+class PriceSeries(Base):
+    __tablename__ = "price_series"
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    listing: Mapped[str] = mapped_column(primary_key=True)
+    currency: Mapped[str] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    store: Mapped[str]
+    url: Mapped[str]
+    direct: Mapped[bool]
+    points: Mapped[list] = mapped_column(JSONB)
+    updated_at: Mapped[datetime]
+
+
 class WatchSource(Base):
     __tablename__ = "watch_sources"
     watch_id: Mapped[UUID] = mapped_column(

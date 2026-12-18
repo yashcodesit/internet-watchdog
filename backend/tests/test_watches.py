@@ -70,6 +70,8 @@ async def test_custom_website_scope_and_access(client, db):
     assert (await client.get(path + "/details")).json()[
         "product_status"
     ] == "INR 450 · In stock"
+    history = (await client.get(path + "/details")).json()["price_history"]
+    assert [p["price"] for p in history] == ["450"]
     assert (
         await client.patch(path, headers=HEADER, json={"condition": {"kind": "stock"}})
     ).status_code == 200

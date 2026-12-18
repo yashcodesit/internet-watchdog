@@ -1,6 +1,7 @@
 """Run real migrations in a transaction-local schema, never against public tables."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -21,6 +22,7 @@ from app.models import (
     WatchSource,
     WatchState,
 )
+from app.prices import ranked, record_price
 
 
 def test_migration_round_trip(migrated):
@@ -38,6 +40,33 @@ def save(db, row):
     db.add(row)
     db.flush()
     return row
+
+
+def test_price_neighbors_and_listing_history(db):
+    offers = [{"price": str(price)} for price in range(90, 101)] + [{"price": "120"}]
+    assert [r["price"] for r in ranked(offers, Decimal(100))] == [
+        *map(str, range(100, 90, -1)),
+        "120",
+    ]
+    owner = save(db, User(email="prices@example.org", password_hash="test")).id
+    start = datetime.now(UTC)
+    offer = dict(
+        url="https://store.example/s25", direct=True, title="S25", store="Store"
+    )
+    for i in range(61):
+        points = record_price(
+            db,
+            owner,
+            "INR",
+            offer | {"price": str(75000 + i)},
+            start + timedelta(hours=i),
+        )
+    assert len(points) == 60 and points[0]["price"] == "75001"
+    for currency, url in [("USD", offer["url"]), ("INR", "https://other.example/s25")]:
+        assert (
+            len(record_price(db, owner, currency, offer | {"url": url, "price": "999"}))
+            == 1
+        )
 
 
 def reject(db, row, sqlstate):

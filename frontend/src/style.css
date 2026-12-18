@@ -99,6 +99,13 @@ body:has(.composer[open]) { overflow:hidden; }
 .quick-results article { display:grid; gap:6px; background:#eff7f5; padding:16px; border-radius:12px; }
 .quick-results a,.quick-results button { color:var(--green); font-weight:800; }
 .quick-results svg { display:inline; }
+.price-chart { background:white; border:1px solid var(--line); padding:12px; border-radius:12px; margin:8px 0; font-size:13px; font-variant-numeric:tabular-nums; }
+.price-chart figcaption { font-weight:800; margin-bottom:4px; }
+.price-chart svg { display:block; width:100%; max-height:135px; }
+.price-chart circle { cursor:pointer; }
+.price-chart small { display:block; color:var(--muted); margin-top:4px; }
+.chart-range { display:flex; justify-content:space-between; flex-wrap:wrap; font-weight:700; }
+.composer .price-chart input[type=range] { accent-color:var(--green); height:26px; padding:0; margin-top:6px; cursor:pointer; }
 @media (max-width:640px) {
   .overview > .heading .actions { gap:6px; flex-wrap:wrap; }
   .overview > .heading .actions button { white-space:nowrap; padding-inline:9px; }
