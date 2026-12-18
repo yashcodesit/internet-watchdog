@@ -167,7 +167,7 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
   return <dialog className="composer" ref={dialog} aria-labelledby="watch-title"
     onCancel={e => { e.preventDefault(); if (!busy) close() }}>
     <div className="heading">
-      <h2 id="watch-title" ref={title} tabIndex={-1}>{preview ? "Review watch" : existing ? "Edit watch" : "New watch"}</h2>
+      <h2 id="watch-title" ref={title} tabIndex={-1}>{preview ? "Review watch" : existing ? "Edit watch" : "New monitor"}</h2>
       <button type="button" aria-label="Close" disabled={busy} onClick={close}><X size={20}/></button>
     </div>
     {!source ? <div className="empty">

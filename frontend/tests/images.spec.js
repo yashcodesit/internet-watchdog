@@ -4,7 +4,7 @@ async function imageSearch(page) {
   await page.route("**/api/**", route => route.fulfill({json:route.request().url().endsWith("/auth/me")
     ? {id:"user",email:"reader@example.org"} : []}))
   await page.goto("/")
-  await page.getByRole("button",{name:"Quick check"}).click()
+  await page.getByRole("button",{name:"New search"}).click()
   await page.getByRole("button",{name:"Image",exact:true}).click()
   return page.getByLabel("Image description or public image URL")
 }

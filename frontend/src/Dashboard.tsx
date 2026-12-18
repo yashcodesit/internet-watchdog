@@ -6,6 +6,7 @@ import { QuickCheck, type Preset } from "./QuickCheck"
 import { interval } from "./interval"
 import { WatchPanel, type Verification } from "./WatchPanel"
 import { NotificationSettings } from "./NotificationSettings"
+import { RecentSearches, SearchCards, useSearches, type SearchDraft } from "./SearchHub"
 
 type Props = { account: Account; brand: ReactNode; signedOut: (reason?: string) => void }
 
@@ -27,7 +28,9 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   const [busy, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [checking, setChecking] = useState(false)
+  const [checking, setChecking] = useState<SearchDraft>()
+  const searches = useSearches(account.id)
+  const refreshSearches = searches.refresh
   const [preset, setPreset] = useState<Preset>()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [selected, setSelected] = useState<string>()
@@ -52,6 +55,7 @@ export function Dashboard({ account, brand, signedOut }: Props) {
         signedOut("Account changed in another tab. Sign in again.")
         return
       }
+      refreshSearches()
       const [watches, sources] = await Promise.all([api<Watch[]>("/watches"), api<Source[]>("/sources")])
       setData({ watches, sources })
     } catch (err) {
@@ -61,7 +65,7 @@ export function Dashboard({ account, brand, signedOut }: Props) {
       loading.current = false
       setBusy(false)
     }
-  }, [account.id, signedOut])
+  }, [account.id, signedOut, refreshSearches])
 
   useEffect(() => {
     void refresh()
@@ -120,19 +124,19 @@ export function Dashboard({ account, brand, signedOut }: Props) {
     </div></header>
     {settingsOpen && <NotificationSettings account={account} signedOut={signedOut} close={() => setSettingsOpen(false)}/>}
     <main className="wrap overview">
-      <div className="heading"><h1>Watch overview</h1>
+      <div className="heading"><h1>Dashboard</h1>
         <div className="actions">
         <button className="outline refresh" aria-label="Refresh" disabled={busy} onClick={refresh}><RefreshCw size={16}/><span>{busy ? "Updating…" : "Refresh"}</span></button>
-        {data && <button className="outline quick-trigger" disabled={busy || leaving} onClick={() => setChecking(true)}><Search size={16}/>Quick check</button>}
+        {data && <button className="outline quick-trigger" disabled={busy || leaving} onClick={() => setChecking({mode:"keyword"})}><Search size={16}/>New search</button>}
         {data && <button className="primary" disabled={busy || leaving} onClick={() => {
           setCreated(false)
           setPreset(undefined)
           setCreating(true)
-        }}><Plus size={18}/>New watch</button>}
+        }}><Plus size={18}/>New monitor</button>}
         </div>
       </div>
-      {checking && <QuickCheck accountId={account.id} close={() => setChecking(false)} signedOut={signedOut}
-        watch={value => { setChecking(false); setPreset(value); setCreated(false); setCreating(true) }}/>}
+      {checking && <QuickCheck accountId={account.id} initial={checking} record={searches.save} close={() => setChecking(undefined)} signedOut={signedOut}
+        watch={value => { setChecking(undefined); setPreset(value); setCreated(false); setCreating(true) }}/>}
       {creating && data && <CreateWatch accountId={account.id} sources={data.sources} prefill={preset}
         close={() => setCreating(false)} saved={addWatch} signedOut={signedOut}/>}
       {selected && <WatchPanel id={selected} accountId={account.id} signedOut={signedOut}
@@ -155,13 +159,7 @@ export function Dashboard({ account, brand, signedOut }: Props) {
       {error && <p role="alert" className="error">{error}</p>}
       {!data && busy && <p role="status">Loading your watches…</p>}
       {data && <>
-        <div className="stats">
-          {([["all", "All watches", Radar, watches.length], ["active", "Active", Activity, active],
-             ["paused", "Paused", PauseCircle, watches.length - active]] as const).map(([key,label,Icon,count]) =>
-            <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
-              <Icon size={21}/><span>{label}</span><strong>{count}</strong>
-            </button>)}
-        </div>
+        <SearchCards open={setChecking} disabled={busy || leaving}/>
         <form className="monitor-site" onSubmit={e => {
           e.preventDefault()
           setCreated(false)
@@ -176,8 +174,9 @@ export function Dashboard({ account, brand, signedOut }: Props) {
             <button className="primary" disabled={busy || leaving}><Radar size={17}/>Monitor changes</button>
           </div>
         </form>
+        <div className="dashboard-records">
         <section className="panel">
-          <div className="toolbar"><h2>{filter === "all" ? "Your watches" : filter === "active" ? "Active watches" : "Paused watches"}</h2>
+          <div className="toolbar"><h2>My monitors</h2>
             {watches.length > 0 && <div className="watch-tools">
               <select aria-label="Sort watches" value={sort} onChange={e => setSort(e.target.value)}>
                 <option value="newest">Newest first</option>
@@ -186,14 +185,21 @@ export function Dashboard({ account, brand, signedOut }: Props) {
                 <option value="rule">Rule A–Z</option>
               </select>
               <div className="field"><Search size={18}/>
-              <input type="search" aria-label="Search watches" placeholder="Search watches" value={query} onChange={e => setQuery(e.target.value)}/>
+              <input type="search" aria-label="Search monitors" placeholder="Find a monitor" value={query} onChange={e => setQuery(e.target.value)}/>
             </div></div>}
+          </div>
+          <div className="stats">
+            {([["all", "All", Radar, watches.length], ["active", "Active", Activity, active],
+               ["paused", "Paused", PauseCircle, watches.length - active]] as const).map(([key,label,Icon,count]) =>
+              <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                <Icon size={15}/><span>{label}</span><strong>{count}</strong>
+              </button>)}
           </div>
           {results.length === 0 ? <div className="empty" role="status">
             <Radar size={42}/>
             <h3>{watches.length ? "No matching watches" : "No watches yet"}</h3>
             {watches.length ? <button onClick={() => {setFilter("all"); setQuery("")}}>Clear filters</button>
-              : <p>Select New watch to enter a website and set your first rule.</p>}
+              : <p>Select New monitor to set up your first rule.</p>}
           </div> : <ul>{results.map(watch => {
             const url = sources.get(watch.source_id)
             return <li key={watch.id}>
@@ -205,6 +211,7 @@ export function Dashboard({ account, brand, signedOut }: Props) {
               </button>
               <div><h3>{rule(watch)}</h3>
                 {url ? <a href={url} target="_blank" rel="noreferrer">{url} <ArrowUpRight size={14}/></a> : <p>Source unavailable</p>}
+                {watch.created_at && <small className="monitor-date">Created {new Date(watch.created_at).toLocaleDateString(undefined,{dateStyle:"medium"})}</small>}
               </div>
               <span>{interval(watch.interval_seconds)}</span><strong className={watch.status}>{watch.status}</strong>
               <button className="details-link" disabled={busy || leaving} aria-label={"Details for " + rule(watch)}
@@ -212,6 +219,8 @@ export function Dashboard({ account, brand, signedOut }: Props) {
             </li>
           })}</ul>}
         </section>
+        <RecentSearches history={searches} open={setChecking}/>
+        </div>
       </>}
     </main>
   </div>

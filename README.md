@@ -59,7 +59,7 @@ try { .\.venv\Scripts\python.exe -m app.notice_registry } finally { Pop-Location
 
 The command only adds missing URLs as disabled rows. It leaves existing
 policies unchanged and makes no requests to publishers. New records stay
-hidden from **New watch**. The three-hour interval is a placeholder.
+hidden from **New monitor**. The three-hour interval is a placeholder.
 Each policy records the exact scope, robots findings, terms, rate guidance,
 redirect restrictions and outstanding issues.
 
@@ -197,7 +197,7 @@ signs you in. Returning users can sign in with the same credentials.
 The dashboard restores your session on reload. Use **Refresh** to load
 recent updates or **Sign out** to end the session.
 
-New accounts start with an empty watch list. Select **New watch** to
+New accounts start with an empty watch list. Select **New monitor** to
 choose an enabled source or enter a custom website, even with an empty catalogue.
 Vite forwards `/api/` to FastAPI at [127.0.0.1:8000](http://127.0.0.1:8000/docs).
 PostgreSQL listens on loopback port 5433 by
@@ -226,9 +226,25 @@ accounts can still sign in with previously accepted longer passwords.
 Use the same host throughout. Browser clients on the Vite server can use
 `/api/auth/...` through its proxy. Only loopback development supports HTTP.
 
+## Dashboard and search history
+
+Choose **New search** or jump directly to **Website**, **Shopping**,
+**Image search** or **Shop by image**. For photo shopping, open Lens using
+a public photo URL or select a photo on Google Images. Bring the product
+name or retailer link back to compare prices and set up a monitor.
+
+**Recent searches** keeps up to 30 distinct searches per account from
+migration 0007 onwards. Reopening a search fills the form without running
+it. Photos and image URLs are omitted, along with store or website links
+containing query parameters or fragments. Remove individual entries or
+clear the list without changing your price graphs or monitors.
+
+**My monitors** lists saved rules, websites, creation dates, schedules
+and status. Open **Details** for checks and events.
+
 ## Search by keyword, product or image
 
-Sign in and select **Quick check**. Choose **Keyword**, paste a public
+Sign in and select **New search**. Choose **Keyword**, paste a public
 HTTPS link and enter a phrase. **Check now** tests the current title and
 static text. A scheduled keyword watch alerts on a new appearance.
 You can also open a web search for the phrase without submitting the page.
@@ -305,7 +321,7 @@ timestamps can trigger a report even when the main announcement is unchanged.
 
 ## Create a watch
 
-1. Select **New watch** and choose a source or **Enter website URL**. The form shows the rules
+1. Select **New monitor** and choose a source or **Enter website URL**. The form shows the rules
    supported by that source and the shortest allowed check interval.
 2. Choose a keyword or phrase to match in the title or text, or watch
    for text changes. Enter a whole number and select the time unit.

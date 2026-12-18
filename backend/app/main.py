@@ -8,6 +8,7 @@ from .auth import router as auth_router
 from .channels import router as channels_router
 from .database import engine
 from .quick_checks import router as checks_router
+from .searches import router as searches_router
 from .watches import router as watches_router
 
 app = FastAPI(title="Internet Watchdog", version="0.1.0")
@@ -15,6 +16,7 @@ app.include_router(auth_router)
 app.include_router(channels_router)
 app.include_router(watches_router)
 app.include_router(checks_router)
+app.include_router(searches_router)
 
 
 @app.exception_handler(RequestValidationError)
