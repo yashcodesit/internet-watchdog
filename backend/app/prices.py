@@ -90,6 +90,10 @@ def catalog(db, owner, query, fresh):
         offer = found[key]
         offer["history"] = record_price(db, owner, query.currency, offer)
 
+    if found:
+        db.commit()
+        return ranked(found.values(), query.budget)
+
     def tokens(text):
         return set(re.findall(r"[a-z]+|[0-9]+|[^\W\d_a-z]+", text.casefold()))
 

@@ -36,6 +36,7 @@ from app.monitor import Snapshot
 from app.prices import catalog, direct_offer, ranked, record_price
 from app.schemas.observation import CheckContext, FailedCheck, Item, Text
 from app.security.passwords import AttemptLimiter
+from app.store_search import STORES, search_stores
 from app.watches import (
     OwnedWatch,
     WebsiteDraft,
@@ -306,11 +307,21 @@ def shopping(query: ShoppingQuery, user: CurrentUser, db: Database):
         raise HTTPException(422, "Use the store link field for URLs.")
     key = settings.serpapi_key
     owner = user.id
-    if not key or not key.get_secret_value():
+    has_key = bool(key and key.get_secret_value())
+    if not has_key and query.currency != "INR":
         return {"configured": False, "offers": catalog(db, owner, query, [])}
     if not _limits.allow(f"shopping:{user.id}", 3) or not _limits.allow("shopping", 12):
         raise HTTPException(429, "Search limit reached.")
     db.rollback()
+    if not has_key:
+        fresh, checked = asyncio.run(search_stores(query.product))
+        return {
+            "configured": True,
+            "unavailable": not checked,
+            "stores_checked": checked,
+            "stores_total": len(STORES),
+            "offers": catalog(db, owner, query, fresh),
+        }
     country = {"INR": "in", "USD": "us", "GBP": "gb"}[query.currency]
     try:
         with httpx.Client(
@@ -320,6 +331,7 @@ def shopping(query: ShoppingQuery, user: CurrentUser, db: Database):
                 "https://serpapi.com/search.json",
                 params={
                     "engine": "google_shopping",
+                    "no_cache": "true",
                     "gl": country,
                     "hl": "en",
                     "q": query.product,

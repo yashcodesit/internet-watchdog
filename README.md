@@ -277,9 +277,15 @@ a host cooldown with the worker and allow ten checks per account per minute
 on one API process. They create no watch, event or notification.
 
 For product discovery, enter a model name without links. **Find products**
-searches up to 250 of your most recently priced listings in that currency.
-Saved readings have timestamps and may be stale. For live discovery across
-stores, an operator can set `SERPAPI_KEY` in the backend
+and **Refresh prices** request current listings. Without a provider key,
+INR searches send the product name to the public WooCommerce Store APIs at
+maxstores.in, sevensense.in, www.designinfo.in and neuralsystemsindia.com.
+The budget stays local. Results show the nearest matching in-stock listing
+from each responding seller first, followed by additional variants. Retailers
+may cache listings. Confirm the exact model and checkout price on their sites.
+A search with no fresh matches falls back to clearly marked saved readings
+from up to 250 recent listings. For Google Shopping instead, or for live
+USD and GBP searches, an operator can set `SERPAPI_KEY` in the backend
 environment and restart the API. This sends the product query and market
 to [SerpApi](https://serpapi.com/google-shopping-api) and can consume paid
 quota. Configure provider spending controls first. Searches are limited

@@ -15,7 +15,7 @@ for(const width of [390,1440]) {
         if(req.method()==="DELETE") records=[]
         return route.fulfill({json:records})
       }
-      const data={"auth/me":{id:"user",email:"reader@example.org"},sources:[source],watches:[watch],"shopping/search":{configured:false,offers:[]}}
+      const data={"auth/me":{id:"user",email:"reader@example.org"},sources:[source],watches:[watch],"shopping/search":{configured:true,stores_checked:4,stores_total:4,offers:[]}}
       return route.fulfill({json:data[path]})
     })
     await page.goto("/")
@@ -34,7 +34,7 @@ for(const width of [390,1440]) {
     await expect(page.getByLabel("Product name, model or link")).toHaveValue("Galaxy S25")
     await page.getByLabel("Maximum price").fill("75000")
     await button(/^Find products$/).click()
-    await expect(page.getByText("No matching prices found.")).toBeVisible()
+    await expect(page.getByText(/No matching in-stock listings/)).toBeVisible()
     await button("Close").click()
     await expect(button(/^Galaxy S25/)).toBeVisible()
     await page.reload()
