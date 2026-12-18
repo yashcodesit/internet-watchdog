@@ -33,11 +33,11 @@ async function setup(page, catalogue, saveStatus = 201) {
       saves.push(draft)
       return route.fulfill({ status: saveStatus, json: { ...draft, id: "watch", status: "active" } })
     }
-    const data = { "auth/me": {id: "user", email: "user@example.org"}, watches: [], sources: catalogue }
+    const data = { "auth/me": {id: "user", email: "user@example.org"}, "searches/user":[], watches: [], sources: catalogue }
     return route.fulfill({ json: data[path] })
   })
   await page.goto("/")
-  await page.getByRole("button", {name:"New watch"}).click()
+  await page.getByRole("button", {name:"New monitor"}).click()
   return {previews, saves}
 }
 

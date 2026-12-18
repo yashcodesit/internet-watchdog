@@ -39,7 +39,7 @@ test("register, restore the session and log out through the actual API", async t
   await page.getByLabel("Confirm password", { exact: true }).fill(password)
   await button("Create account").click()
   await page.getByText("No watches yet").waitFor()
-  await button("Quick check").click()
+  await button("New search").click()
   await page.getByLabel("Website URL").fill("https://public.example/admissions")
   await page.getByLabel("Keyword or phrase").fill("Admissions now open")
   await page.getByLabel("I have permission", { exact:false }).check()
@@ -57,7 +57,7 @@ test("register, restore the session and log out through the actual API", async t
     await button("Close settings").click()
   }
   assert.ok((await page.context().cookies()).some(cookie => cookie.name === "watchdog_dev" && cookie.httpOnly))
-  await button("New watch").click()
+  await button("New monitor").click()
   await page.getByLabel("Keyword or phrase").fill("  Results declared  ")
   await page.getByLabel("Check every").fill("15")
   await button("Preview rule").click()
@@ -89,7 +89,7 @@ test("register, restore the session and log out through the actual API", async t
   await button("Close details").click()
 
   // A second watch shares the source job. Editing and deleting it must leave the first intact.
-  await button("New watch").click()
+  await button("New monitor").click()
   await page.getByLabel("Alert when").selectOption("text_changed")
   await button("Preview rule").click()
   await button("Create watch").click()

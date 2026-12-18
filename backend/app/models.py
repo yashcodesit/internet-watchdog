@@ -40,6 +40,9 @@ class User(Base):
     id: Mapped[Id]
     email: Mapped[str] = mapped_column()
     password_hash: Mapped[str]
+    recent_searches: Mapped[list] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb"), deferred=True
+    )
     created_at: Mapped[Created]
     __table_args__ = (Index("uq_users_email_lower", func.lower(email), unique=True),)
 

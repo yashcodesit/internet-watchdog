@@ -29,7 +29,7 @@ for (const width of [1440, 390]) {
         return route.fulfill({ json: account })
       }
       if (!loggedIn) return route.fulfill({ status: 401, json: {detail:"Authentication required"} })
-      const responses = { "auth/me": account, watches: rows, sources: [{ id:"site", canonical_url:"https://campus.example/notices" }] }
+      const responses = { "auth/me": account, "searches/owner":[], watches: rows, sources: [{ id:"site", canonical_url:"https://campus.example/notices" }] }
       return route.fulfill({ json: responses[path] })
     })
     await page.goto("/")

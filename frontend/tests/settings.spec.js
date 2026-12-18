@@ -8,7 +8,7 @@ async function setup(page, availability = {email:true, telegram:true}) {
     const req = route.request()
     const path = req.url().split("/api/")[1]
     if (req.method() === "GET") {
-      const data = {"auth/me":account, watches:[], sources:[], channels, "channels/availability":availability}
+      const data = {"auth/me":account, "searches/user":[], watches:[], sources:[], channels, "channels/availability":availability}
       return route.fulfill({json:data[path]})
     }
     expect(req.headers()["x-watchdog-request"]).toBe("1")

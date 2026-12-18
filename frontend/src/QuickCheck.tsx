@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { ArrowUpRight, Globe2, Image, Search, ShoppingBag, X } from "lucide-react"
+import { ArrowUpRight, Search, X } from "lucide-react"
+import { keys, modes, type Mode, type SearchDraft } from "./SearchHub"
 import { ImageSearch } from "./ImageSearch"
 import { api, ApiError, type Account, type Watch } from "./api"
 import { PriceChart, type PricePoint } from "./PriceChart"
@@ -7,17 +8,17 @@ import { PriceChart, type PricePoint } from "./PriceChart"
 export type Preset = { url: string; condition: Watch["condition"] }
 type Result = { url:string; title?:string; matched?:boolean | null; price?:string; in_stock?:boolean | null; error?:string; history?:PricePoint[] }
 type Shopping = { configured:boolean; unavailable?:boolean; offers:{title:string;url:string;price:string;store:string;direct:boolean;saved?:boolean;history:PricePoint[]}[] }
-type Props = {accountId:string; close:()=>void; signedOut:(message:string)=>void; watch:(preset:Preset)=>void}
+type Props = {accountId:string; initial:SearchDraft; record:(entry:SearchDraft)=>void; close:()=>void; signedOut:(message:string)=>void; watch:(preset:Preset)=>void}
 
-export function QuickCheck({accountId,close,signedOut,watch}:Props) {
+export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Props) {
   const modal = useRef<HTMLDialogElement>(null)
   const output = useRef<HTMLDivElement>(null)
-  const [mode,setMode] = useState<"keyword"|"product"|"image">("keyword")
+  const [mode,setMode] = useState<Mode>(initial.mode)
   const shopping = mode === "product"
-  const [query,setQuery] = useState("")
-  const [links,setLinks] = useState("")
-  const [budget,setBudget] = useState("")
-  const [currency,setCurrency] = useState("INR")
+  const [query,setQuery] = useState(initial.term ?? "")
+  const [links,setLinks] = useState(initial.links?.join("\n") ?? "")
+  const [budget,setBudget] = useState(initial.budget ?? "")
+  const [currency,setCurrency] = useState(initial.currency ?? "INR")
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState("")
   const [results,setResults] = useState<Result[]>([])
@@ -36,6 +37,11 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
     return (delta > 0 ? "Above budget by " : "Within budget · Save ") + money(String(Math.abs(delta)/100))
   }
   function clear() { setResults([]); setSearch(undefined); setError("") }
+  function remember(webOnly=false) {
+    const term = query.includes("://") ? "" : query.trim().slice(0,180)
+    const clean = urls.filter(url=>/^https:\/\/[^?#@]+$/i.test(url))
+    record({mode,term,links:webOnly?[]:clean,budget:shopping && !webOnly?Number(budget).toString():"",currency})
+  }
   function switchMode(next:typeof mode, term="") {
     if (next === mode) return
     setMode(next)
@@ -71,6 +77,7 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
       if (current.id !== accountId) return signedOut("Account changed. Sign in again.")
       if (byName) {
         setSearch(await api<Shopping>("/shopping/search",{product:query.trim(),currency,budget}))
+        remember()
       } else {
         const rows = await Promise.all(urls.map(async (url):Promise<Result> => {
           try { return await api<Result>("/websites/check",{url,authorized:permission,condition}) }
@@ -81,6 +88,7 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
         }))
         const distance = (row:Result) => Math.abs(Number(row.price ?? Infinity)-Number(budget))
         setResults(rows.sort((a,b) => distance(a)-distance(b) || Number(a.price)-Number(b.price)))
+        if (rows.some(row=>!row.error)) remember()
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) signedOut("Session expired. Sign in again.")
@@ -88,14 +96,15 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
     } finally { setBusy(false) }
   }
   return <dialog className="composer quick" ref={modal} aria-labelledby="quick-title" onCancel={close}>
-    <div className="heading"><h2 id="quick-title">Quick check</h2>
+    <div className="heading"><h2 id="quick-title">New search</h2>
       <button type="button" aria-label="Close" onClick={close}><X size={20}/></button></div>
     <div className="quick-modes" role="group" aria-label="Search type">
-      <button disabled={busy} type="button" aria-pressed={mode==="keyword"} onClick={() => switchMode("keyword")}><Globe2 size={17}/>Keyword</button>
-      <button disabled={busy} type="button" aria-pressed={shopping} onClick={() => switchMode("product")}><ShoppingBag size={17}/>Product price</button>
-      <button disabled={busy} type="button" aria-pressed={mode==="image"} onClick={() => switchMode("image")}><Image size={17}/>Image</button>
+      {keys.map(key=>{
+        const Icon=modes[key].icon
+        return <button key={key} disabled={busy} type="button" aria-pressed={mode===key} onClick={()=>switchMode(key)}><Icon size={17}/>{modes[key].label}</button>
+      })}
     </div>
-    {mode==="image" ? <ImageSearch onProduct={term=>switchMode("product",term)} /> : <>
+    {mode==="image" || mode==="visual" ? <ImageSearch key={mode} initial={query} visual={mode==="visual"} record={term=>record({mode,term})} onProduct={term=>switchMode("product",term)} /> : <>
     <form onSubmit={submit} onChange={clear}>
       <fieldset disabled={busy}>
         {!shopping ? <>
@@ -105,11 +114,11 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
           <label htmlFor="quick-term">Keyword or phrase</label>
           <input id="quick-term" required value={query} placeholder="Results declared" onChange={e => setQuery(e.target.value)}/>
           <small>Searches the current page title and static text, ignoring capitalization.</small>
-          {query.trim() && <a className="search-external" href={"https://www.google.com/search?q="+encodeURIComponent(query.trim())} target="_blank" rel="noreferrer">Search the web for this phrase <ArrowUpRight size={14}/></a>}
+          {query.trim() && <a className="search-external" onClick={()=>remember(true)} href={"https://www.google.com/search?q="+encodeURIComponent(query.trim())} target="_blank" rel="noreferrer">Search the web for this phrase <ArrowUpRight size={14}/></a>}
         </> : <>
           <label htmlFor="quick-product">Product name, model or link</label>
           <input id="quick-product" maxLength={2048} value={query} placeholder="e.g. Sony WH-1000XM5" onChange={e => {setQuery(e.target.value);setPermission(false)}}/>
-          {byName && query.trim() && <a className="search-external" href={"https://www.google.com/search?tbm=shop&q="+encodeURIComponent(query.trim())}
+          {byName && query.trim() && <a className="search-external" onClick={()=>remember(true)} href={"https://www.google.com/search?tbm=shop&q="+encodeURIComponent(query.trim())}
             target="_blank" rel="noreferrer">Search across stores on the web <ArrowUpRight size={14}/></a>}
           <label htmlFor="quick-budget">Maximum price or desired price</label>
           <div className="quick-budget">
@@ -156,5 +165,6 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
       </article>)}
     </div>
     </>}
+    <small className="history-hint">Recent searches are saved to your account. Photos and image URLs stay out of history.</small>
   </dialog>
 }

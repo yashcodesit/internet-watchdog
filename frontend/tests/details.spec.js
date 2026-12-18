@@ -45,6 +45,7 @@ async function openPanel(page, unavailable = false) {
     }
     const paused = watch.status === "paused"
     const responses = {
+      "searches/user":[],
       "auth/me":{id:"user",email:"user@example.org"}, sources:unavailable ? [] : [source], watches:[watch],
       "watches/one/details":{
         watch, source:unavailable ? null : source, state:paused ? "paused" : unavailable ? "unavailable" : "scheduled",
