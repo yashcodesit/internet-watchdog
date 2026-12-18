@@ -1,28 +1,48 @@
 """Authenticated one-off checks. No subscription or notification side effects."""
 
 import asyncio
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
-from sqlalchemy import func
+from sqlalchemy import func, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.adapters.base import ParseError
 from app.adapters.html import HtmlAdapter
 from app.auth import CurrentUser
 from app.database import Database, settings
-from app.evaluator.conditions import KeywordAppears, NumericThreshold
-from app.evaluator.matching import Outcome, contains_keyword, evaluate_items
+from app.evaluator.conditions import (
+    Condition,
+    KeywordAppears,
+    NoticeRule,
+    NumericThreshold,
+    TextChanged,
+)
+from app.evaluator.matching import (
+    Outcome,
+    contains_keyword,
+    evaluate_items,
+    matches_notice,
+)
 from app.fetcher import FetchError, fetch
-from app.models import HostLimit
-from app.schemas.observation import Text
+from app.models import HostLimit, Job, Source, WatchState
+from app.monitor import Snapshot
+from app.schemas.observation import CheckContext, FailedCheck, Item, Text
 from app.security.passwords import AttemptLimiter
-from app.watches import WebsiteDraft, preview_website
+from app.watches import (
+    OwnedWatch,
+    WebsiteDraft,
+    _info,
+    _public_source,
+    _source_id,
+    preview_website,
+)
 from app.websites import check_robots
+from app.worker.checks import ADAPTERS, fetch_result, retry_deadline
 from app.worker.scheduler import host_key
 
 router = APIRouter(tags=["quick checks"])
@@ -51,6 +71,106 @@ def _reserve(db: Database, url: str) -> None:
     if not reserved:
         raise HTTPException(429, "This host was just checked. Try again later.")
     db.commit()
+
+
+def _verification(
+    rule: Condition, items: tuple[Item, ...], prior: tuple[Item, ...]
+) -> str:
+    if isinstance(rule, (KeywordAppears, NoticeRule)):
+        # A manual lookup asks about current presence, even on the first visit.
+        for item in items:
+            found = (
+                contains_keyword(rule, item)
+                if isinstance(rule, KeywordAppears)
+                else matches_notice(rule, item)
+            )
+            if found:
+                label = (
+                    "Keyword found"
+                    if isinstance(rule, KeywordAppears)
+                    else "Matching notice found"
+                )
+                return f"{label} · {item.title[:150]}" if item.title else label
+        return (
+            "Keyword not found"
+            if isinstance(rule, KeywordAppears)
+            else "No matching notice found"
+        )
+
+    outcomes = evaluate_items(rule, items, prior)
+    if isinstance(rule, TextChanged):
+        if not prior:
+            return (
+                "Page checked. Waiting for the first scheduled check to compare text."
+            )
+        if Outcome.MATCH in outcomes:
+            return "Text changed since the last scheduled comparison."
+        if outcomes and all(o == Outcome.NO_MATCH for o in outcomes):
+            return "No text changes detected."
+        return "Couldn’t reliably compare the text with the saved version."
+
+    if len(items) != 1:
+        return "Couldn’t identify a single product."
+    item = items[0]
+    facts = []
+    if item.value is not None:
+        facts.append(f"{item.currency or ''} {item.value}".strip())
+    if item.in_stock is not None:
+        facts.append("In stock" if item.in_stock else "Out of stock")
+    if outcomes[0] == Outcome.UNKNOWN:
+        facts.append("Couldn’t verify the saved condition")
+    else:
+        facts.append(
+            "Condition met" if outcomes[0] == Outcome.MATCH else "Condition not met"
+        )
+    return " · ".join(facts)
+
+
+@router.post("/watches/{watch_id}/check")
+def check_now(watch: OwnedWatch, db: Database):
+    source_id = _source_id(db, watch)
+    source = db.get(Source, source_id)
+    info = _public_source(source)
+    job = db.get(Job, source_id)
+    if not info or (job and job.status == "failed"):
+        raise HTTPException(409, "This source is unavailable.")
+    now = datetime.now(UTC)
+    if job and (job.status == "running" or (job.retry_until and job.retry_until > now)):
+        raise HTTPException(
+            409, "A check or retry is pending. Refresh details shortly."
+        )
+    if not _limits.allow(f"page:{watch.user_id}", 10):
+        raise HTTPException(429, "Too many checks. Try again later.")
+    rule = _info(watch, source_id).condition
+    prior = ()
+    if isinstance(rule, TextChanged):
+        state = db.get(WatchState, (watch.id, source_id))
+        if state and state.baseline:
+            prior = tuple(b.item for b in Snapshot.model_validate(state.baseline).items)
+    url = info.canonical_url
+    custom = source.custom
+    context = CheckContext(source_id=source_id, source_url=url, fetched_at=now)
+    _reserve(db, url)
+    result = asyncio.run(fetch_result(context, ADAPTERS[info.adapter](), custom))
+    checked_at = datetime.now(UTC)
+    if isinstance(result.check, FailedCheck):
+        deadline = retry_deadline(result.retry_after, checked_at)
+        if deadline and result.error in {"http_429", "http_503"}:
+            db.execute(
+                update(HostLimit)
+                .where(HostLimit.hostname == host_key(httpx.URL(url)))
+                .values(
+                    next_allowed_at=func.greatest(HostLimit.next_allowed_at, deadline)
+                )
+            )
+            db.commit()
+        raise HTTPException(
+            422, "Couldn’t read this source right now. Try again later."
+        )
+    return {
+        "checked_at": checked_at,
+        "message": _verification(rule, result.check.items, prior),
+    }
 
 
 @router.post("/websites/check")

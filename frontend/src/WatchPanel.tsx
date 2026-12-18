@@ -5,6 +5,7 @@ import { CreateWatch } from "./CreateWatch"
 import { interval } from "./interval"
 
 const pageSize = 5
+type Verification = { checked_at: string, message: string }
 const labels = {
   scheduled: "Scheduled", retrying: "Retry scheduled", checking: "Checking",
   unavailable: "Source unavailable", failed: "Checks stopped", paused: "Paused", unscheduled: "Not scheduled",
@@ -57,11 +58,29 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
   const [error, setError] = useState("")
   const [confirm, setConfirm] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [verification, setVerification] = useState<Verification>()
   const path = "/watches/" + id
 
   function report(err: unknown) {
     if (err instanceof ApiError && err.status === 401) signedOut("Session expired. Sign in again.")
     else setError(err instanceof ApiError ? err.message : "Couldn’t update this watch. Try refreshing.")
+  }
+
+  async function checkNow() {
+    if (busy) return
+    setBusy(true)
+    setChecking(true)
+    setVerification(undefined)
+    setError("")
+    try {
+      setVerification(await api<Verification>(path + "/check", {}))
+    } catch (err) {
+      report(err)
+    } finally {
+      setChecking(false)
+      setBusy(false)
+    }
   }
 
   async function load(start = 0) {
@@ -122,7 +141,7 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
       </div>
     </div>
     {error && <p role="alert" className="error">{error}</p>}
-    {busy && <p role="status">Updating…</p>}
+    {busy && !checking && <p role="status">Updating…</p>}
     {data && <>
       <section className="watch-summary">
         <h3>{rule(data.watch)}</h3>
@@ -149,6 +168,15 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
         {data.last_error && <p className="error">Last check failed ({data.last_error.replaceAll("_", " ")}).</p>}
         {data.state === "failed" && <p className="error">This source needs review before checks can restart.</p>}
         <p className="repeat-note">Times shown in {dates.resolvedOptions().timeZone}</p>
+        <div className="manual-check">
+          <button className="primary" disabled={busy || !data.source || data.state === "failed"}
+            onClick={checkNow}><RefreshCw size={16}/>{checking ? "Checking…" : "Check now"}</button>
+          <span className="repeat-note">One-time check. No alerts or changes to your schedule or total.</span>
+        </div>
+        <div role="status" aria-live="polite">
+          {verification && <p className="verification"><strong>{verification.message}</strong><br/>
+            Manual check · {timestamp(verification.checked_at)}</p>}
+        </div>
         <div className="controls">
           <button className="outline" disabled={busy || (paused && !data.source)}
             onClick={() => update(paused ? "active" : "paused")}>
@@ -171,6 +199,7 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
         accountId={accountId} signedOut={signedOut} close={() => setEditing(false)}
         saved={watch => {
           setEditing(false)
+          setVerification(undefined)
           changed(watch)
           setData(undefined)
           void load()

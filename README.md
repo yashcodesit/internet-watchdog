@@ -297,6 +297,8 @@ The worker cannot sign in, solve challenges or run scripts.
 
 ## Inspect and manage a watch
 
+Open **Watch details → Check now** for a fresh reading between scheduled checks, even while paused. The timestamped result stays in the open panel. It does not send alerts, change the scheduled check count, replace the comparison baseline or reset the timer. A site-wide cooldown or a server retry request may delay access. **Refresh details** reloads saved information without fetching the website.
+
 Select **Details** on a dashboard row to see the monitoring status,
 last processed check and estimated next check in your local time zone.
 Use the refresh icon to update this view. A scheduled time can pass if

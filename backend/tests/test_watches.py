@@ -1,9 +1,12 @@
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select
 
+from app.fetcher import Document
 from app.models import HostLimit, Job, Source, Watch, WatchSource
 from app.persistence import process_check
 from app.schemas.observation import FailedCheck, Item, Observation
@@ -124,6 +127,74 @@ async def create(client, draft):
     response = await client.post("/watches", headers=HEADER, json=draft)
     assert response.status_code == 201, response.text
     return response.json()
+
+
+async def test_manual_check_between_runs(client, db, draft, monkeypatch):
+    feed = source(db, adapter="rss")
+    draft.update(
+        source_id=str(feed.id),
+        condition={"kind": "keyword_appears", "keyword": "Admissions"},
+    )
+    watch = await create(client, draft)
+    path = "/watches/" + watch["id"]
+    body = Path(__file__).with_name("fixtures").joinpath("notices.xml").read_bytes()
+    fetch = AsyncMock(return_value=Document(feed.canonical_url, body))
+    monkeypatch.setattr("app.worker.checks.fetch", fetch)
+    # Model the worker's completed run with time left before the next one.
+    job = db.get(Job, feed.id)
+    job.last_started_at = datetime.now(UTC) - timedelta(minutes=1)
+    job.next_run_at = job.last_started_at + timedelta(seconds=watch["interval_seconds"])
+    process_check(
+        db,
+        UUID(watch["id"]),
+        Observation(
+            source_id=feed.id,
+            source_url=feed.canonical_url,
+            fetched_at=job.last_started_at,
+            items=(Item(title="Admissions"),),
+        ),
+    )
+    db.commit()
+    before = (await client.get(path + "/details")).json()
+    assert before["check_count"] == 1
+    assert (await client.post(path + "/check")).status_code == 403
+    result = await client.post(path + "/check", headers=HEADER)
+    assert result.status_code == 200, result.text
+    assert "Keyword found" in result.json()["message"]
+    assert result.json()["checked_at"]
+    db.refresh(job)
+    assert job.next_run_at.isoformat() == before["next_check_at"].replace("Z", "+00:00")
+    assert (await client.get(path + "/details")).json() == before
+    assert (await client.get(path + "/events")).json() == []
+    assert (await client.post(path + "/check", headers=HEADER)).status_code == 429
+    await sign_in(client, "different@example.org")
+    assert (await client.post(path + "/check", headers=HEADER)).status_code == 404
+    fetch.assert_awaited_once()
+
+
+async def test_manual_price_check_while_paused(client, draft, monkeypatch):
+    payload = dict(
+        url="https://shop.example/",
+        authorized=True,
+        interval_seconds=900,
+        condition=dict(
+            kind="numeric_threshold", operator="lt", currency="INR", threshold="500"
+        ),
+    )
+    watch = (await client.post("/websites", headers=HEADER, json=payload)).json()
+    path = "/watches/" + watch["id"]
+    await client.patch(path, headers=HEADER, json={"status": "paused"})
+    robots = AsyncMock()
+    monkeypatch.setattr("app.worker.checks.check_robots", robots)
+    product = b'<script type="application/ld+json">{"@type":"Product","offers":{"@type":"Offer","price":499,"priceCurrency":"INR"}}</script><p>Headphones</p>'
+    monkeypatch.setattr(
+        "app.worker.checks.fetch",
+        AsyncMock(return_value=Document(payload["url"], product)),
+    )
+    result = await client.post(path + "/check", headers=HEADER)
+    assert result.json()["message"] == "INR 499 · Condition met"
+    robots.assert_awaited_once_with(payload["url"])
+    assert (await client.get(path + "/details")).json()["state"] == "paused"
 
 
 async def test_catalogue_and_preview_are_read_only(client, db, draft):
