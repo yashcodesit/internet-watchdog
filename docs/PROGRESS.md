@@ -328,7 +328,7 @@ and verification against actual page layouts.
 
 - [x] **7A** Run integration and security checks and measure resource usage.
 - [x] **7B** Prepare production Compose, HTTPS, backups and recovery.
-- [ ] **7C** Evaluate hosting eligibility, quotas, uptime and billing safeguards.
+- [x] **7C** Evaluate hosting eligibility, quotas, uptime and billing safeguards.
 - [ ] **7D** Deploy to an approved independent host or demonstrate locally.
 - [ ] **7E** Run a 24-hour monitoring test and document limitations.
 
@@ -345,8 +345,17 @@ cookie and origin checks, migrations, backups, restoration of a linked
 watch and refusal to overwrite an existing database. The installation
 used a separate loopback stack with external delivery disabled.
 
-### Next action — 7C
+### 7C verification
 
-Evaluate hosting eligibility, quotas, uptime, storage and billing safeguards.
+The [hosting review](HOSTING.md) compares the local demo, an existing
+independent machine and four cloud options against the ₹0 budget.
+OCI A1 is a conditional trial candidate. Account acceptance, regional
+capacity and uninterrupted uptime remain unverified. No provider
+account was created and no paid resources were enabled.
+
+### Next action — 7D
+
+Use the local demo unless an approved independent host is available.
+Verify a complete watch and local email flow on the selected deployment.
 See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
 for the remaining stages and completion criteria.
