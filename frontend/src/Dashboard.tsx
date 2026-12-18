@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Activity, ArrowUpRight, CheckCircle2, ChevronRight, Globe2, LogOut, PauseCircle, Plus, Radar, RefreshCw, Search, Settings } from "lucide-react"
 import { api, rule, type Account, type Watch, type Source } from "./api"
 import { CreateWatch } from "./CreateWatch"
+import { QuickCheck, type Preset } from "./QuickCheck"
 import { interval } from "./interval"
 import { WatchPanel } from "./WatchPanel"
 import { NotificationSettings } from "./NotificationSettings"
@@ -16,6 +17,8 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   const [busy, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [preset, setPreset] = useState<Preset>()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [selected, setSelected] = useState<string>()
   const [created, setCreated] = useState(false)
@@ -48,10 +51,10 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   }, [refresh])
 
   useEffect(() => {
-    if (creating || selected || settingsOpen) return
+    if (creating || selected || settingsOpen || checking) return
     window.addEventListener("focus", refresh)
     return () => window.removeEventListener("focus", refresh)
-  }, [refresh, creating, selected, settingsOpen])
+  }, [refresh, creating, selected, settingsOpen, checking])
 
   function addWatch(watch: Watch, source?: Source) {
     setData(current => current && { ...current, watches: [watch, ...current.watches],
@@ -92,14 +95,18 @@ export function Dashboard({ account, brand, signedOut }: Props) {
     <main className="wrap overview">
       <div className="heading"><h1>Watch overview</h1>
         <div className="actions">
-        <button className="outline" disabled={busy} onClick={refresh}><RefreshCw size={16}/>{busy ? "Updating…" : "Refresh"}</button>
+        <button className="outline refresh" aria-label="Refresh" disabled={busy} onClick={refresh}><RefreshCw size={16}/><span>{busy ? "Updating…" : "Refresh"}</span></button>
+        {data && <button className="outline quick-trigger" disabled={busy || leaving} onClick={() => setChecking(true)}><Search size={16}/>Quick check</button>}
         {data && <button className="primary" disabled={busy || leaving} onClick={() => {
           setCreated(false)
+          setPreset(undefined)
           setCreating(true)
         }}><Plus size={18}/>New watch</button>}
         </div>
       </div>
-      {creating && data && <CreateWatch accountId={account.id} sources={data.sources}
+      {checking && <QuickCheck accountId={account.id} close={() => setChecking(false)} signedOut={signedOut}
+        watch={value => { setChecking(false); setPreset(value); setCreated(false); setCreating(true) }}/>}
+      {creating && data && <CreateWatch accountId={account.id} sources={data.sources} prefill={preset}
         close={() => setCreating(false)} saved={addWatch} signedOut={signedOut}/>}
       {selected && <WatchPanel id={selected} accountId={account.id} signedOut={signedOut}
         close={() => setSelected(undefined)}

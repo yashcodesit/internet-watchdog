@@ -224,6 +224,34 @@ accounts can still sign in with previously accepted longer passwords.
 Use the same host throughout. Browser clients on the Vite server can use
 `/api/auth/...` through its proxy. Only loopback development supports HTTP.
 
+## Check a page or compare prices
+
+Sign in and select **Quick check**. Choose **Keyword**, paste a public
+HTTPS link and enter a phrase. **Check now** tests the current title and
+static text. A scheduled keyword watch alerts on a new appearance.
+
+Under **Product price**, enter your maximum price in INR, USD or GBP.
+Paste a direct product link or compare up to five links, one per host.
+Prices at the limit qualify. Each page needs a single structured JSON-LD
+offer in the selected currency. Check the exact variant, stock, delivery
+fees and taxes yourself. Click **Set up watch** on a direct result to
+review the prefilled rule and confirm scheduled monitoring.
+
+Direct checks use the same site restrictions as custom watches. They share
+a host cooldown with the worker and allow ten checks per account per minute
+on one API process. They create no watch, event or notification.
+
+For product discovery, enter a model name without links. By default,
+**Find products** offers a Google Shopping link for the name and budget.
+To enable in-app results, an operator can set `SERPAPI_KEY` in the backend
+environment and restart the API. This sends the product query and market
+to [SerpApi](https://serpapi.com/google-shopping-api) and can consume paid
+quota. Configure provider spending controls first. Searches are limited
+to three per account and twelve total per minute per API process.
+The app shows up to ten in-budget listings from a single search response.
+It does not continuously search every store. Open the listing and use
+the retailer's final product URL for monitoring.
+
 ## Create a watch
 
 1. Select **New watch** and choose a source or **Enter website URL**. The form shows the rules
