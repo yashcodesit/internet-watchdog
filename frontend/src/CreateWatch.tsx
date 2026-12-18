@@ -20,6 +20,7 @@ function options(source: Source) {
 }
 
 type Props = {
+  prefill?: {url:string; condition:Watch["condition"]}
   existing?: Watch
   accountId: string
   sources: Source[]
@@ -48,24 +49,25 @@ function Review({ preview, editing }: { preview: Preview; editing: boolean }) {
   </div>
 }
 
-export function CreateWatch({ accountId, sources, close, saved, signedOut, existing }: Props) {
+export function CreateWatch({ accountId, sources, close, saved, signedOut, existing, prefill }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const available = sources.filter(s => options(s).length > 0)
   if (!existing) available.push(website)
-  const [sourceId, setSourceId] = useState(existing?.source_id ?? available[0]?.id)
+  const [sourceId, setSourceId] = useState(existing?.source_id ?? (prefill ? website.id : available[0]?.id))
   const source = available.find(s => s.id === sourceId)
   const custom = sourceId === website.id
-  const [url, setUrl] = useState("")
+  const [url, setUrl] = useState(prefill?.url ?? "")
+  const preset = existing?.condition ?? prefill?.condition
   const [authorized, setAuthorized] = useState(false)
-  const [currency, setCurrency] = useState(existing?.condition.currency ?? "INR")
-  const [threshold, setThreshold] = useState(existing?.condition.threshold ?? "")
-  const [operator, setOperator] = useState(existing?.condition.operator ?? "lt")
+  const [currency, setCurrency] = useState(preset?.currency ?? "INR")
+  const [threshold, setThreshold] = useState(preset?.threshold ?? "")
+  const [operator, setOperator] = useState(preset?.operator ?? "lt")
   const [stock, setStock] = useState(existing?.condition.in_stock ?? true)
   const [requireStock, setRequireStock] = useState(existing?.condition.require_in_stock ?? false)
   const [initial, setInitial] = useState(existing?.alert_policy.alert_initial ?? false)
-  const [kind, setKind] = useState(existing?.condition.kind ?? (source ? options(source)[0][0] : ""))
-  const [keyword, setKeyword] = useState(existing?.condition.keyword ?? "")
+  const [kind, setKind] = useState(preset?.kind ?? (source ? options(source)[0][0] : ""))
+  const [keyword, setKeyword] = useState(preset?.keyword ?? "")
   const [exam, setExam] = useState(existing?.condition.exam ?? "")
   const [year, setYear] = useState(String(existing?.condition.year ?? ""))
   const [session, setSession] = useState(String(existing?.condition.session ?? ""))

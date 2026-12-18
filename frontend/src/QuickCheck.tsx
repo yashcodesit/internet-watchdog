@@ -1,0 +1,133 @@
+import { useEffect, useRef, useState, type FormEvent } from "react"
+import { ArrowUpRight, Globe2, Search, ShoppingBag, X } from "lucide-react"
+import { api, ApiError, type Account, type Watch } from "./api"
+
+export type Preset = { url: string; condition: Watch["condition"] }
+type Result = { url:string; title?:string; matched?:boolean | null; price?:string; in_stock?:boolean | null; error?:string }
+type Shopping = { configured:boolean; offers:{title:string;url:string;price:string;store:string}[] }
+type Props = {accountId:string; close:()=>void; signedOut:(message:string)=>void; watch:(preset:Preset)=>void}
+
+export function QuickCheck({accountId,close,signedOut,watch}:Props) {
+  const modal = useRef<HTMLDialogElement>(null)
+  const output = useRef<HTMLDivElement>(null)
+  const [shopping,setShopping] = useState(false)
+  const [query,setQuery] = useState("")
+  const [links,setLinks] = useState("")
+  const [budget,setBudget] = useState("")
+  const [currency,setCurrency] = useState("INR")
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState("")
+  const [results,setResults] = useState<Result[]>([])
+  const [search,setSearch] = useState<Shopping>()
+  const [permission,setPermission] = useState(false)
+  const productLink = shopping && /^https?:\/\//i.test(query.trim())
+  const urls = [...new Set((links.trim() || (productLink ? query : "")).split(/\n/).map(link => link.trim()).filter(Boolean))]
+  const byName = shopping && !urls.length
+  const condition = shopping ? {kind:"numeric_threshold", operator:"lte", currency, threshold:budget, require_in_stock:false}
+    : {kind:"keyword_appears",keyword:query.trim()}
+  const searchUrl = "https://www.google.com/search?tbm=shop&q=" + encodeURIComponent(query.trim()+" under "+currency+" "+budget)
+  const money = (price:string) => Number(price).toLocaleString(undefined,{style:"currency",currency})
+  function clear() { setResults([]); setSearch(undefined); setError("") }
+  function switchMode(product:boolean) {
+    if (product === shopping) return
+    setShopping(product)
+    setQuery("")
+    setLinks("")
+    setPermission(false)
+    clear()
+  }
+  useEffect(() => {
+    const dialog = modal.current!
+    dialog.showModal()
+    return () => dialog.close()
+  },[])
+  useEffect(() => {
+    if (!busy && (results.length || search || error)) {
+      output.current?.scrollIntoView({block:"start"})
+    }
+  },[busy,results,search,error])
+  function failure(err:unknown) {
+    return err instanceof ApiError ? err.message : "Couldn’t check this page."
+  }
+  async function submit(e:FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    clear()
+    if ((!shopping || byName) && !query.trim()) return setError(shopping ? "Enter a product or paste a store URL." : "Enter a keyword or phrase.")
+    if (byName && query.trim().length > 140) return setError("Use a product name of up to 140 characters.")
+    if (urls.length > 5) return setError("Compare up to five store links at once.")
+    if (!byName && !urls.length) return setError("Paste a public HTTPS link.")
+    setBusy(true)
+    try {
+      const current = await api<Account>("/auth/me")
+      if (current.id !== accountId) return signedOut("Account changed. Sign in again.")
+      if (byName) {
+        setSearch(await api<Shopping>("/shopping/search",{product:query.trim(),currency,budget}))
+      } else {
+        const rows = await Promise.all(urls.map(async (url):Promise<Result> => {
+          try { return await api<Result>("/websites/check",{url,authorized:permission,condition}) }
+          catch (err) {
+            if (err instanceof ApiError && err.status === 401) throw err
+            return {url,error:failure(err)}
+          }
+        }))
+        setResults(rows.sort((a,b) => Number(a.price ?? Infinity)-Number(b.price ?? Infinity)))
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) signedOut("Session expired. Sign in again.")
+      else setError(failure(err))
+    } finally { setBusy(false) }
+  }
+  return <dialog className="composer quick" ref={modal} aria-labelledby="quick-title" onCancel={close}>
+    <div className="heading"><h2 id="quick-title">Quick check</h2>
+      <button type="button" aria-label="Close" onClick={close}><X size={20}/></button></div>
+    <form onSubmit={submit} onChange={clear}>
+      <fieldset disabled={busy}>
+        <div className="quick-modes">
+          <button type="button" aria-pressed={!shopping} onClick={() => switchMode(false)}><Globe2 size={16}/>Keyword</button>
+          <button type="button" aria-pressed={shopping} onClick={() => switchMode(true)}><ShoppingBag size={16}/>Product price</button>
+        </div>
+        {!shopping ? <>
+          <label htmlFor="quick-url">Website URL</label>
+          <input id="quick-url" type="url" required maxLength={2048} value={links} placeholder="https://example.org/notices"
+            onChange={e => {setLinks(e.target.value); setPermission(false)}}/>
+          <label htmlFor="quick-term">Keyword or phrase</label>
+          <input id="quick-term" required value={query} placeholder="Results declared" onChange={e => setQuery(e.target.value)}/>
+          <small>Searches the current page title and static text, ignoring capitalization.</small>
+        </> : <>
+          <label htmlFor="quick-product">Product name, model or link</label>
+          <input id="quick-product" maxLength={2048} value={query} placeholder="e.g. Sony WH-1000XM5" onChange={e => {setQuery(e.target.value);setPermission(false)}}/>
+          <label htmlFor="quick-budget">Maximum price</label>
+          <div className="quick-budget">
+            <input id="quick-budget" required type="number" min="0.01" max="9999999999999" step="0.01" value={budget} placeholder="25000" onChange={e => setBudget(e.target.value)}/>
+            <select aria-label="Currency" value={currency} onChange={e => setCurrency(e.target.value)}>
+              <option>INR</option><option>USD</option><option>GBP</option>
+            </select>
+          </div>
+          <label htmlFor="quick-links">Or compare store links</label>
+          <textarea id="quick-links" rows={3} value={links} placeholder="Paste up to five product URLs, one per line" onChange={e => {setLinks(e.target.value); setPermission(false)}}/>
+          <small>{byName ? "Name search uses Google Shopping via SerpApi when configured. Check the model and seller before buying."
+            : "Only pasted pages are checked. Use one link per store with a single structured offer. Verify the model yourself."}</small>
+        </>}
+        {!byName && <label className="repeat"><input type="checkbox" required checked={permission} onChange={e => setPermission(e.target.checked)}/>
+          I have permission to check these public pages automatically.</label>}
+        <button type="submit" className="primary"><Search size={17}/>{busy ? "Checking…" : byName ? "Find products" : shopping ? "Compare prices" : "Check now"}</button>
+      </fieldset>
+    </form>
+    <div ref={output} aria-live="polite" className="quick-results">
+      {error && <p role="alert" className="error">{error}</p>}
+      {search && !search.offers.length && <p>{search.configured ? "No priced offers within budget were returned." : "In-app shopping search isn’t configured. Search in your browser, then paste store links above."}</p>}
+      {byName && (search || error) && query.trim() && budget && <a href={searchUrl} target="_blank" rel="noreferrer">Search Google Shopping <ArrowUpRight size={14}/></a>}
+      {search?.offers.map((offer,i) => <article key={i}><strong>{money(offer.price)} · {offer.store}</strong><a target="_blank" rel="noreferrer" href={offer.url}>{offer.title} ↗</a></article>)}
+      {results.map(result => <article key={result.url}>
+        <b>{result.title || result.url}</b>
+        {result.title && <small>{result.url}</small>}
+        {result.error ? <p>{result.error}</p> : <>
+          <strong>{result.price ? money(result.price)+" · "+(result.matched ? "Within budget" : "Above budget") : result.matched ? "Keyword found" : "Keyword not found"}</strong>
+          {result.price && <small>{result.in_stock == null ? "Stock unknown" : result.in_stock ? "In stock" : "Out of stock"}</small>}
+          <button onClick={() => watch({url:result.url,condition})}>Set up watch →</button>
+        </>}
+      </article>)}
+    </div>
+  </dialog>
+}

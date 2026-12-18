@@ -16,7 +16,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import channels
+from app import channels, quick_checks
 from app.database import get_db, settings
 from app.fetcher import Document
 from app.main import app
@@ -93,6 +93,15 @@ def test_browser_email_only(isolated, monkeypatch):
 
 
 def run_browser(isolated, monkeypatch, mailpit=False):
+    async def allow_fixture(url):
+        assert url == "https://public.example/admissions"
+
+    async def fixture_page(url, **kwargs):
+        await allow_fixture(url)
+        return Document(url, b"<p>Admissions now open</p>")
+
+    monkeypatch.setattr(quick_checks, "check_robots", allow_fixture)
+    monkeypatch.setattr(quick_checks, "fetch", fixture_page)
     with Session(isolated) as db, db.begin():
         db.add(
             Source(

@@ -36,7 +36,7 @@ def _normalize(value: str) -> str:
     return normalize("NFC", " ".join(value.split()))
 
 
-def _contains(rule: KeywordAppears, item: Item) -> bool:
+def contains_keyword(rule: KeywordAppears, item: Item) -> bool:
     phrase = _normalize(rule.keyword).casefold()
     return any(
         phrase in _normalize(value).casefold()
@@ -142,7 +142,9 @@ def _evaluate_item(rule: Condition, item: Item, prior: Item | None) -> Outcome:
     if any((a is None) != (b is None) for a, b in zip(old, fields)):
         return Outcome.UNKNOWN
     if isinstance(rule, KeywordAppears):
-        return _result(_contains(rule, item) and not _contains(rule, prior))
+        return _result(
+            contains_keyword(rule, item) and not contains_keyword(rule, prior)
+        )
     before = tuple(_normalize(value) for value in old if value)
     after = tuple(_normalize(value) for value in fields if value)
     return _result(before != after)
@@ -191,7 +193,7 @@ def evaluate_items(
             if isinstance(rule, NoticeRule):
                 outcomes.append(_result(_matches_notice(rule, item)))
             else:
-                outcomes.append(_result(_contains(rule, item)))
+                outcomes.append(_result(contains_keyword(rule, item)))
         else:
             outcomes.append(_evaluate_item(rule, item, prior_by_key.get(key)))
     return tuple(outcomes)

@@ -19,6 +19,7 @@ class Settings(BaseSettings):
         default=None, pattern=r"^[A-Za-z0-9_]{5,32}$"
     )
     telegram_bot_token: SecretStr | None = None
+    serpapi_key: SecretStr | None = None
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_from: EmailStr | None = None

@@ -76,7 +76,8 @@ export async function api<T>(path: string, payload?: object, method: "POST" | "P
   let response: Response
   try {
     response = await fetch("/api" + path, {
-      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(12000),
+      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(
+        path === "/websites/check" ? 40000 : path === "/shopping/search" ? 20000 : 12000),
       ...((payload || method === "DELETE") && {
         method,
         headers: { "Content-Type": "application/json", "X-Watchdog-Request": "1" },
