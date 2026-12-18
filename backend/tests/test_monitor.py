@@ -4,7 +4,8 @@ from uuid import UUID
 
 import pytest
 
-from app.adapters.html import HtmlAdapter
+from app.adapters.base import observe
+from app.adapters.html import HtmlAdapter, PublicPageAdapter
 from app.demo import main
 from app.evaluator.conditions import (
     KeywordAppears,
@@ -15,6 +16,7 @@ from app.evaluator.conditions import (
 from app.evaluator.matching import Outcome
 from app.fetcher import Document, FetchError
 from app.monitor import Monitor, check_source
+from app.notifications.templates import render
 from app.schemas.observation import CheckContext, FailedCheck, Item, Observation
 
 WATCH = UUID(int=1)
@@ -39,6 +41,50 @@ def sample(minute, *items):
 
 def price(minute, value, available=True):
     return sample(minute, Item(value=value, currency="INR", in_stock=available))
+
+
+def test_website_summary_ignores_code_and_reports_real_changes():
+    monitor = Monitor(WATCH, SOURCE, TextChanged())
+
+    def read(i, body):
+        return monitor.process(observe(PublicPageAdapter(), context(i), body)).events
+
+    assert not read(0, b"<h1>Notices</h1><p>Deadline Monday</p>")
+    assert not read(
+        1,
+        b"<style>body{}</style><div>Notices</div><p>Deadline  Monday</p><script>refresh()</script>",
+    )
+    (added,) = read(2, b"<h1>Notices</h1><p>Deadline Monday</p><p>Results released</p>")
+    assert added.changes == ["Added · Results released"]
+    assert "Added · Results released" in render(added).text
+    (removed,) = read(3, b"<h1>Notices</h1><p>Deadline Monday</p>")
+    assert removed.changes == ["Removed · Results released"]
+    (edited,) = read(4, b"<h1>Notices</h1><p>Deadline Tuesday</p>")
+    assert edited.changes == ["Updated · Deadline Monday → Deadline Tuesday"]
+
+
+def test_public_json_summary_and_offer_changes():
+    monitor = Monitor(WATCH, SOURCE, TextChanged())
+
+    def read(i, body):
+        return monitor.process(observe(PublicPageAdapter(), context(i), body)).events
+
+    assert not read(0, b'{"seatsAvailable":10,"fee":500,"token":"private"}')
+    assert not read(1, b'{"fee":500,"seatsAvailable":10}')
+    (updated,) = read(2, b'{"fee":500,"seatsAvailable":8}')
+    assert updated.changes == ["Seats available · 10 → 8"]
+    assert "private" not in updated.model_dump_json()
+    monitor = Monitor(WATCH, SOURCE, TextChanged(include_product=True))
+    monitor.process(
+        sample(0, Item(text="Phone", currency="INR", value=80000, in_stock=False))
+    )
+    (event,) = monitor.process(
+        sample(1, Item(text="Phone", currency="INR", value=74000, in_stock=True))
+    ).events
+    assert event.changes == [
+        "Price · INR 80000 → INR 74000",
+        "Availability · Back in stock",
+    ]
 
 
 def test_text_evidence_and_replay():

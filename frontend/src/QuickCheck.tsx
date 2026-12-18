@@ -109,6 +109,8 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
         </> : <>
           <label htmlFor="quick-product">Product name, model or link</label>
           <input id="quick-product" maxLength={2048} value={query} placeholder="e.g. Sony WH-1000XM5" onChange={e => {setQuery(e.target.value);setPermission(false)}}/>
+          {byName && query.trim() && <a className="search-external" href={"https://www.google.com/search?tbm=shop&q="+encodeURIComponent(query.trim())}
+            target="_blank" rel="noreferrer">Search across stores on the web <ArrowUpRight size={14}/></a>}
           <label htmlFor="quick-budget">Maximum price or desired price</label>
           <div className="quick-budget">
             <input id="quick-budget" required type="number" min="0.01" max="9999999999999" step="0.01" value={budget} placeholder="25000" onChange={e => setBudget(e.target.value)}/>

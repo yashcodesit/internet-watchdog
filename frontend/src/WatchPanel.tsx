@@ -49,9 +49,10 @@ function History({ rows }: { rows: WatchEvent[] }) {
   return <>{rows.slice(0, pageSize).map(({id, evidence}) =>
     <details key={id}>
       <summary>
-        <span>{rule(evidence)}<small>{timestamp(evidence.observed_at)}</small></span>
+        <span>{evidence.changes?.[0] ?? rule(evidence)}<small>{timestamp(evidence.observed_at)}</small></span>
         <ChevronDown size={17}/>
       </summary>
+      {evidence.changes?.slice(1).map((change,i)=><p className="change-line" key={i}>{change}</p>)}
       {evidence.before && <p><b>Before</b> {evidence.previous_at && timestamp(evidence.previous_at)}<br/>{facts(evidence.before)}</p>}
       <p><b>After</b><br/>{facts(evidence.after)}</p>
       <a href={evidence.source_url} target="_blank" rel="noreferrer">View source <ArrowUpRight size={14}/></a>
@@ -221,7 +222,7 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close, 
             <Trash2 size={15}/>Delete</button>
         </div>
         <section className="history">
-          <h3>Event history</h3>
+          <h3>{data.watch.condition.kind==="text_changed" ? "What changed" : "Event history"}</h3>
           <History rows={rows}/>
           {(offset > 0 || rows.length > pageSize) && <div className="pagination">
             <button disabled={busy || offset === 0} onClick={() => load(offset-pageSize)}>Newer</button>

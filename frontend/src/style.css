@@ -55,6 +55,22 @@ header { background:white; border-bottom:1px solid var(--line); }
 .stats button svg { color:var(--green); }
 .stats button[aria-pressed=true] svg { color:#8be3cf; }
 .stats strong { margin-left:auto; font-size:34px; font-weight:800; }
+.monitor-site { width:100%; margin-bottom:22px; padding:20px 24px; background:#eff7f5; border:1px solid #d4e7e3; border-radius:16px; }
+.monitor-site label:first-of-type { margin:0; font-size:19px; font-weight:800; letter-spacing:-.03em; }
+.monitor-site p { font-size:14px; margin:4px 0 14px; }
+.monitor-site div { display:flex; flex-wrap:wrap; gap:10px; }
+.monitor-site input { min-width:0; flex:1 1 240px; background:white; padding:10px 14px; border-radius:10px; border:1px solid #cad6d6; }
+.monitor-site .primary { margin:0; height:46px; width:auto; flex:1 0 170px; max-width:210px; font-size:14px; }
+.verification strong,.change-line { white-space:pre-line; }
+@media (min-width:980px) {
+  .monitor-site { display:grid; grid-template-columns:36% 1fr; column-gap:24px; align-items:center; }
+  .monitor-site div { grid-column:2; grid-row:1 / 3; }
+  .monitor-site p { margin-bottom:0; }
+}
+@media (max-width:560px) {
+  .monitor-site { padding:16px; }
+  .monitor-site .primary { max-width:none; }
+}
 .toolbar { padding:22px 26px; }
 .toolbar h2 { font-size:22px; }
 .toolbar .field { height:42px; width:260px; }

@@ -22,6 +22,9 @@ class KeywordAppears(Rule):
 
 class TextChanged(Rule):
     kind: Literal["text_changed"] = "text_changed"
+    include_product: StrictBool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
 
 
 class NoticeRule(Rule):

@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.adapters.base import ParseError
 from app.adapters.html import HtmlAdapter
 from app.auth import CurrentUser
+from app.changes import describe
 from app.database import Database, settings
 from app.evaluator.conditions import (
     Condition,
@@ -26,6 +27,7 @@ from app.evaluator.matching import (
     Outcome,
     contains_keyword,
     evaluate_items,
+    item_key,
     matches_notice,
 )
 from app.fetcher import FetchError, fetch
@@ -105,9 +107,18 @@ def _verification(
                 "Page checked. Waiting for the first scheduled check to compare text."
             )
         if Outcome.MATCH in outcomes:
-            return "Text changed since the last scheduled comparison."
+            previous = {item_key(item): item for item in prior}
+            updates = [
+                line
+                for item, outcome in zip(items, outcomes)
+                if outcome == Outcome.MATCH
+                for line in describe(
+                    previous[item_key(item)], item, rule.include_product
+                )
+            ]
+            return "\n".join(updates[:8]) or "Website updated."
         if outcomes and all(o == Outcome.NO_MATCH for o in outcomes):
-            return "No text changes detected."
+            return "No changes since the last scheduled comparison."
         return "Couldn’t reliably compare the text with the saved version."
 
     if len(items) != 1:

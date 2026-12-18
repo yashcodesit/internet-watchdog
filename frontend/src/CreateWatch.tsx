@@ -5,7 +5,7 @@ import { interval, units } from "./interval"
 
 const rules = [
   ["keyword_appears", "A keyword appears"],
-  ["text_changed", "Text changes"],
+  ["text_changed", "Website content changes"],
   ["numeric_threshold", "Price reaches a target"],
   ["stock", "Stock availability changes"],
   ["result_declared", "Exam result declaration published"],
@@ -39,7 +39,7 @@ function Review({ preview, editing }: { preview: Preview; editing: boolean }) {
       <dt><Radar size={16}/>Alert when</dt>
       <dd>{condition.kind === "keyword_appears"
         ? <>“{condition.keyword}” appears in the title or text.</>
-        : condition.kind === "text_changed" ? "The title or text changes." : rule(preview)}</dd>
+        : condition.kind === "text_changed" ? "Report additions, edits and removals since the last successful check." : rule(preview)}</dd>
       <dt><Clock3 size={16}/>Check interval</dt>
       <dd>{interval(preview.interval_seconds)}</dd>
     </dl>
@@ -65,6 +65,7 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
   const [operator, setOperator] = useState(preset?.operator ?? "lt")
   const [stock, setStock] = useState(existing?.condition.in_stock ?? true)
   const [requireStock, setRequireStock] = useState(existing?.condition.require_in_stock ?? false)
+  const [includeProduct,setIncludeProduct] = useState(existing?.condition.kind === "text_changed" ? !!existing.condition.include_product : true)
   const [initial, setInitial] = useState(existing?.alert_policy.alert_initial ?? false)
   const [kind, setKind] = useState(preset?.kind ?? (source ? options(source)[0][0] : ""))
   const [keyword, setKeyword] = useState(preset?.keyword ?? "")
@@ -95,7 +96,8 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
   function selectSource(id: string) {
     const next = available.find(s => s.id === id)!
     setSourceId(id)
-    if (!next.condition_kinds.includes(kind)) setKind(options(next)[0][0])
+    if (id === website.id) setKind("text_changed")
+    else if (!next.condition_kinds.includes(kind)) setKind(options(next)[0][0])
     if (Number(amount) * unit < next.minimum_interval_seconds) {
       setAmount(String(Math.ceil(next.minimum_interval_seconds / unit)))
     }
@@ -135,7 +137,8 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
               session: session ? Number(session) : undefined,
             }
             : kind === "numeric_threshold" ? {kind, currency: currency.toUpperCase(), threshold, operator, require_in_stock:requireStock}
-            : kind === "stock" ? {kind, in_stock:stock} : { kind: "text_changed" },
+            : kind === "stock" ? {kind, in_stock:stock} : { kind: "text_changed",
+              include_product: (custom || source.condition_kinds.includes("numeric_threshold")) && includeProduct || undefined },
           interval_seconds: Number(amount) * unit,
           alert_policy: { rearm, alert_initial: (kind === "stock" || kind === "numeric_threshold") && initial },
         }
@@ -192,6 +195,11 @@ export function CreateWatch({ accountId, sources, close, saved, signedOut, exist
         <select id="watch-kind" value={kind} onChange={e => setKind(e.target.value)}>
           {options(source).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
+        {kind === "text_changed" && <small>The first check saves a baseline. Later checks show what changed.
+          {custom && " Use a public page or a public JSON data URL. Private data and JavaScript-only updates are unavailable."}</small>}
+        {kind === "text_changed" && source.condition_kinds.includes("numeric_threshold") &&
+          <label className="repeat"><input type="checkbox" checked={includeProduct} onChange={e=>setIncludeProduct(e.target.checked)}/>
+            Include published price and stock changes when available</label>}
         {(kind === "result_declared" || kind === "admission_open") && <>
           <label htmlFor="notice-exam">Exam or programme</label>
           <input id="notice-exam" maxLength={100} value={exam} placeholder="e.g. JEE Main, Class XII or CUET UG"
