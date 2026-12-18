@@ -62,6 +62,28 @@ class Source(Base):
     access_policy: Mapped[dict]
     minimum_interval_seconds: Mapped[int]
     enabled: Mapped[bool] = mapped_column(server_default=text("false"))
+
+    @property
+    def custom(self) -> bool:
+        return (
+            isinstance(self.access_policy, dict)
+            and self.access_policy.get("custom_website") is True
+        )
+
+    @property
+    def permitted(self) -> bool:
+        policy = self.access_policy
+        return bool(
+            self.enabled
+            and isinstance(policy, dict)
+            and not policy.get("private")
+            and (
+                policy.get("authorized") is True and self.adapter == "html"
+                if self.custom
+                else policy.get("reviewed") is True
+            )
+        )
+
     __table_args__ = (
         CheckConstraint("minimum_interval_seconds > 0", name="positive_min_interval"),
         CheckConstraint("canonical_url LIKE 'https://%'", name="https_source"),

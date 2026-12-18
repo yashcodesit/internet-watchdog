@@ -1,5 +1,7 @@
+import json
 import re
 from datetime import datetime
+from decimal import Decimal
 
 from bs4 import BeautifulSoup, Tag
 from pydantic import HttpUrl
@@ -45,6 +47,42 @@ def _published_at(soup: BeautifulSoup) -> datetime | None:
     return None
 
 
+def _product(soup: BeautifulSoup) -> dict:
+    """Only accept a single unambiguous Product with one direct Schema.org Offer."""
+    products = []
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(script.get_text(), parse_float=Decimal)
+        except (ValueError, RecursionError):
+            return {}
+        for node in data if isinstance(data, list) else [data]:
+            if not isinstance(node, dict):
+                continue
+            graph = node.get("@graph", [])
+            if not isinstance(graph, list):
+                return {}
+            for obj in [node, *graph]:
+                if isinstance(obj, dict) and obj.get("@type") == "Product":
+                    products.append(obj)
+    if len(products) != 1:
+        return {}
+    offer = products[0].get("offers")
+    if isinstance(offer, list) and len(offer) == 1:
+        offer = offer[0]
+    if not isinstance(offer, dict) or offer.get("@type") != "Offer":
+        return {}
+    facts = {}
+    stock = str(offer.get("availability", "")).replace("http://", "https://")
+    if stock in ("https://schema.org/InStock", "https://schema.org/OutOfStock"):
+        facts["in_stock"] = stock.endswith("/InStock")
+    price, currency = str(offer.get("price")), str(offer.get("priceCurrency"))
+    if re.fullmatch(r"[0-9]{1,15}(?:\.[0-9]{1,8})?", price) and re.fullmatch(
+        r"[A-Z]{3}", currency
+    ):
+        facts.update(value=Decimal(price), currency=currency)
+    return facts
+
+
 class HtmlAdapter:
     """Read static HTML without running scripts or loading related resources."""
 
@@ -58,6 +96,7 @@ class HtmlAdapter:
         if "\x00" in markup or not re.search(r"<[a-zA-Z][^<>]*>", markup):
             raise ParseError("Expected HTML markup")
         soup = BeautifulSoup(markup, "lxml")
+        product = _product(soup)
         _clean(soup)
         text = _text(soup.body)
         if not text:
@@ -68,5 +107,6 @@ class HtmlAdapter:
                 title=_text(soup.title),
                 text=text,
                 published_at=_published_at(soup),
+                **product,
             ),
         )

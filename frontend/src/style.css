@@ -80,6 +80,9 @@ body:has(.composer[open]) { overflow:hidden; }
 .composer .heading button:hover { background:#edf4f3; }
 .composer form { width:100%; }
 .composer fieldset { min-width:0; }
+.source-choice { display:flex; align-items:baseline; justify-content:space-between; }
+.source-choice button { font-size:14px; color:var(--green); font-weight:800; }
+.composer .repeat input { flex-shrink:0; }
 .composer label,.composer label:first-of-type { margin:18px 0 7px; }
 .composer input:not([type=checkbox]),.composer select { width:100%; min-width:0; border:1px solid #c3d1d2; border-radius:9px; background:white; padding:0 12px; height:45px; font-size:15px; text-overflow:ellipsis; }
 .composer input:focus,.composer select:focus { outline:2px solid var(--green); outline-offset:1px; }

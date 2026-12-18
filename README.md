@@ -157,8 +157,7 @@ The dashboard restores your session on reload. Use **Refresh** to load
 recent updates or **Sign out** to end the session.
 
 New accounts start with an empty watch list. Select **New watch** to
-choose an enabled, reviewed source. If the catalogue is empty, refresh
-the dashboard once an operator has added a supported source.
+choose an enabled source or enter a custom website, even with an empty catalogue.
 Vite forwards `/api/` to FastAPI at [127.0.0.1:8000](http://127.0.0.1:8000/docs).
 PostgreSQL listens on loopback port 5433 by
 default. Change `POSTGRES_PORT` in `.env` if that port is busy.
@@ -188,7 +187,7 @@ Use the same host throughout. Browser clients on the Vite server can use
 
 ## Create a watch
 
-1. Select **New watch** and choose a source. The form shows the rules
+1. Select **New watch** and choose a source or **Enter website URL**. The form shows the rules
    supported by that source and the shortest allowed check interval.
 2. Choose a keyword or phrase to match in the title or text, or watch
    for text changes. Enter a whole number and select the time unit.
@@ -199,6 +198,33 @@ Use the same host throughout. Browser clients on the Vite server can use
 5. Select **Create watch** to save the reviewed settings. The watch
    appears in the dashboard immediately. Run the background worker to
    perform the first check and establish the baseline.
+
+### Custom websites
+
+Use the final public HTTPS address of a static page you are allowed to
+monitor. Never include tokens or personal data. Custom watches use a
+15-minute minimum interval. Each subscription has its own rule. The same
+URL shares a source and schedule across subscribers. The catalogue only
+lists custom addresses while you have a watch on them. Source records
+and observations can remain in the database after deletion.
+
+- **A keyword appears** matches a newly present phrase such as “Admissions
+  open”. A phrase alone cannot verify an exam result or distinguish a
+  forecast from a declaration.
+- **Text changes** compares the page title and visible static text.
+- **Price reaches a target** compares the published price in your selected
+  currency and can require availability. **Stock availability changes**
+  monitors the selected stock state. Both require one JSON-LD Product with
+  a single Offer. Check **Details** for missing data or currency mismatches.
+  No currency conversion, variant selection or discount calculation is performed.
+
+Use authenticated `POST /websites/preview` and `POST /websites` with the
+usual watch fields, replacing `source_id` with `url` and `authorized: true`.
+Preview validates settings offline. The worker checks robots.txt before
+each custom fetch. It rejects redirects, nonpublic addresses and restrictive
+or unsupported robots rules. Missing robots files (404/410) use the
+subscriber's permission confirmation. Held notice sites stay unavailable.
+The worker cannot sign in, solve challenges or run scripts.
 
 ## Inspect and manage a watch
 
@@ -254,8 +280,8 @@ contacting the site. To save it, send the same original draft to
 
 Use `{"status":"paused"}` to pause or `{"status":"active"}` to resume.
 The source stays fixed for each watch. HTML and RSS currently support
-`keyword_appears` and `text_changed`. Price and stock rules require
-structured adapters planned for later stages.
+`keyword_appears` and `text_changed`. Custom HTML pages also support
+`numeric_threshold` and `stock` for structured offers.
 
 ## Persistent monitoring
 
@@ -324,7 +350,7 @@ Set-Location backend
 
 Press Ctrl+C to stop. Add `--once` to poll once and exit. Each process
 checks one source at a time and waits two seconds after an idle poll.
-The worker can contact enabled, reviewed public sources with active
+The worker can contact enabled catalogue sources and authorized custom pages with active
 watches. It rejects redirects, so register the final HTTPS URL directly.
 An empty catalogue leaves the worker idle.
 

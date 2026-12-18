@@ -25,6 +25,7 @@ from app.models import (
     WatchState,
 )
 from app.schemas.observation import CheckContext, CheckResult, FailedCheck
+from app.websites import check_robots
 from app.worker.scheduler import Lease, claim_due, complete, host_key, leased_job
 
 HOST_GAP = timedelta(seconds=2)
@@ -39,6 +40,7 @@ class Batch:
     context: CheckContext
     adapter: SourceAdapter
     watch_ids: tuple[UUID, ...]
+    custom: bool = False
 
 
 @dataclass(frozen=True)
@@ -98,9 +100,7 @@ def claim_batch(db: Session) -> Batch | None:
             str(url) != source.canonical_url
             or str(context.source_url) != source.canonical_url
             or source.adapter not in ADAPTERS
-            or source.access_policy.get("private")
-            or source.access_policy.get("reviewed") is not True
-            or not source.enabled
+            or not source.permitted
         ):
             raise ValueError
     except (ValueError, httpx.InvalidURL, FetchError):
@@ -126,15 +126,20 @@ def claim_batch(db: Session) -> Batch | None:
         job.attempts -= 1
         _release(job, limit.next_allowed_at)
         return None
-    limit.next_allowed_at = now + HOST_GAP
-    return Batch(lease, hostname, context, ADAPTERS[source.adapter](), ids)
+    # Reserve time for the robots request, the gap and the page request.
+    limit.next_allowed_at = now + (timedelta(seconds=35) if source.custom else HOST_GAP)
+    return Batch(
+        lease, hostname, context, ADAPTERS[source.adapter](), ids, source.custom
+    )
 
 
 async def fetch_batch(batch: Batch) -> Result:
-    """One reservation permits one HTTP request, even for redirects."""
+    """Custom pages also require a same-host robots check. Never follow redirects."""
     context = batch.context
     url = str(context.source_url)
     try:
+        if batch.custom:
+            await check_robots(url)
         document = await fetch(
             url, allowed_urls=frozenset({url}), follow_redirects=False
         )

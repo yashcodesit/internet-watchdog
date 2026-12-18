@@ -132,7 +132,12 @@ def claim_due(db: Session) -> Lease | None:
         .where(
             due,
             Source.enabled,
-            Source.access_policy.contains({"reviewed": True}),
+            or_(
+                Source.access_policy.contains({"reviewed": True}),
+                Source.access_policy.contains(
+                    {"custom_website": True, "authorized": True}
+                ),
+            ),
             _active(Job.source_id).exists(),
             or_(
                 Job.last_started_at.is_(None),

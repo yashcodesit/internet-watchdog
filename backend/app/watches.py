@@ -8,6 +8,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import load_only
 
 from app.auth import CurrentUser, owned_watch
@@ -23,6 +24,7 @@ from app.models import (
     WatchState,
 )
 from app.monitor import Event
+from app.websites import MINIMUM, website_url
 from app.worker.scheduler import estimate_check, sync_schedule
 
 router = APIRouter(tags=["watches"])
@@ -42,11 +44,19 @@ class Payload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class WatchDraft(Payload):
-    source_id: UUID
+class SettingsDraft(Payload):
     condition: Condition
     interval_seconds: Interval
     alert_policy: AlertPolicy = Field(default_factory=AlertPolicy)
+
+
+class WatchDraft(SettingsDraft):
+    source_id: UUID
+
+
+class WebsiteDraft(SettingsDraft):
+    url: str = Field(max_length=2048)
+    authorized: Literal[True]
 
 
 class WatchPatch(Payload):
@@ -88,6 +98,7 @@ class WatchDetails(BaseModel):
     state: str
     last_check_at: datetime | None
     check_count: int
+    product_status: str | None = None
     last_error: str | None
     next_check_at: datetime | None
 
@@ -99,14 +110,7 @@ class EventInfo(BaseModel):
 
 
 def _public_source(source: Source) -> SourceInfo | None:
-    if not source.enabled or source.adapter not in _KINDS:
-        return None
-    policy = source.access_policy
-    if (
-        not isinstance(policy, dict)
-        or policy.get("reviewed") is not True
-        or policy.get("private")
-    ):
+    if not source.permitted or source.adapter not in _KINDS:
         return None
     try:
         url = httpx.URL(source.canonical_url)
@@ -120,12 +124,23 @@ def _public_source(source: Source) -> SourceInfo | None:
         canonical_url=source.canonical_url,
         adapter=source.adapter,
         minimum_interval_seconds=source.minimum_interval_seconds,
-        condition_kinds=_KINDS[source.adapter],
+        condition_kinds=_KINDS[source.adapter]
+        + (("numeric_threshold", "stock") if source.custom else ()),
     )
 
 
-def _validate(db: Database, draft: WatchDraft) -> SourceInfo:
+def _subscriptions(user_id: UUID):
+    return select(WatchSource.source_id).join(Watch).where(Watch.user_id == user_id)
+
+
+def _validate(db: Database, draft: WatchDraft, user_id: UUID) -> SourceInfo:
     source = db.get(Source, draft.source_id, with_for_update={"read": True})
+    if source and source.custom:
+        if not db.scalar(
+            _subscriptions(user_id).where(WatchSource.source_id == source.id)
+        ):
+            raise HTTPException(404, "Source unavailable")
+        _check_price(draft)
     info = _public_source(source) if source else None
     if info is None:
         raise HTTPException(404, "Source unavailable")
@@ -159,7 +174,13 @@ def _source_id(db: Database, watch: Watch) -> UUID:
 @router.get("/sources")
 def sources(user: CurrentUser, db: Database) -> list[SourceInfo]:
     rows = db.scalars(
-        select(Source).where(Source.enabled).order_by(Source.canonical_url)
+        select(Source)
+        .where(
+            Source.enabled,
+            ~Source.access_policy.contains({"custom_website": True})
+            | Source.id.in_(_subscriptions(user.id)),
+        )
+        .order_by(Source.canonical_url)
     )
     return [info for row in rows if (info := _public_source(row)) is not None]
 
@@ -167,12 +188,83 @@ def sources(user: CurrentUser, db: Database) -> list[SourceInfo]:
 @router.post("/watches/preview")
 def preview(draft: WatchDraft, user: CurrentUser, db: Database) -> Preview:
     """Validate configuration without a network request or a database write."""
-    return Preview(**draft.model_dump(), source=_validate(db, draft))
+    return Preview(**draft.model_dump(), source=_validate(db, draft, user.id))
+
+
+def _check_price(draft: SettingsDraft):
+    rule = draft.condition
+    if rule.kind == "numeric_threshold" and (
+        not rule.currency
+        or rule.threshold > 10**15
+        or rule.threshold.as_tuple().exponent < -8
+    ):
+        raise HTTPException(422, "Use a currency and a valid price target.")
+
+
+@router.post("/websites/preview")
+def preview_website(
+    draft: WebsiteDraft, user: CurrentUser, db: Database
+) -> WebsiteDraft:
+    draft.url = website_url(draft.url)
+    if draft.interval_seconds < MINIMUM:
+        raise HTTPException(
+            422, "Custom websites require at least 15 minutes between checks."
+        )
+    _check_price(draft)
+    source = db.scalar(select(Source).where(Source.canonical_url == draft.url))
+    if source and (not source.custom or not source.permitted):
+        raise HTTPException(
+            422, "This URL is reserved. Choose it from the catalogue if available."
+        )
+    return draft
+
+
+@router.post("/websites", status_code=201)
+def create_website(draft: WebsiteDraft, user: CurrentUser, db: Database) -> WatchInfo:
+    preview_website(draft, user, db)
+    db.execute(
+        insert(Source)
+        .values(
+            canonical_url=draft.url,
+            adapter="html",
+            enabled=True,
+            minimum_interval_seconds=MINIMUM,
+            access_policy={
+                "custom_website": True,
+                "authorized": True,
+                "reviewed": False,
+            },
+        )
+        .on_conflict_do_nothing(index_elements=[Source.canonical_url])
+    )
+    source = db.scalar(
+        select(Source)
+        .where(Source.canonical_url == draft.url)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
+    if (
+        not source.custom
+        or not source.permitted
+        or draft.interval_seconds < source.minimum_interval_seconds
+    ):
+        raise HTTPException(422, "Website unavailable at this interval.")
+    return _save(
+        WatchDraft(
+            source_id=source.id, **draft.model_dump(exclude={"url", "authorized"})
+        ),
+        user,
+        db,
+    )
 
 
 @router.post("/watches", status_code=201)
 def create_watch(draft: WatchDraft, user: CurrentUser, db: Database) -> WatchInfo:
-    _validate(db, draft)
+    _validate(db, draft, user.id)
+    return _save(draft, user, db)
+
+
+def _save(draft: WatchDraft, user: CurrentUser, db: Database) -> WatchInfo:
     watch = Watch(
         user_id=user.id,
         interval_seconds=draft.interval_seconds,
@@ -228,12 +320,39 @@ def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
         state, next_check = "unavailable", None
     else:
         state, next_check = estimate_check(db, watch, source, last)
+    product_status = None
+    rule = watch.condition_json
+    if last and last.status == "ok" and rule["kind"] in ("numeric_threshold", "stock"):
+        item = ObservationRecord.normalized_data["items"][0]
+        value, currency, available = db.execute(
+            select(
+                item["value"].astext, item["currency"].astext, item["in_stock"].astext
+            ).where(ObservationRecord.id == last.id)
+        ).one()
+        if rule["kind"] == "numeric_threshold" and not value:
+            product_status = (
+                "No single structured product price found on the last check."
+            )
+        elif rule["kind"] == "numeric_threshold" and currency != rule["currency"]:
+            product_status = (
+                f"Found {currency} {value}. Edit your currency to match this page."
+            )
+        elif (
+            rule["kind"] == "stock" or rule.get("require_in_stock")
+        ) and available is None:
+            product_status = "Stock availability was missing on the last check."
+        else:
+            facts = [f"{currency} {value}"] if value else []
+            if available is not None:
+                facts.append("In stock" if available == "true" else "Out of stock")
+            product_status = " · ".join(facts)
     return WatchDetails(
         watch=_info(watch, source_id),
         source=info,
         state=state,
         last_check_at=last.fetched_at if last else None,
         check_count=check_count,
+        product_status=product_status,
         last_error=last.error_reason if last else None,
         next_check_at=next_check,
     )
@@ -275,7 +394,7 @@ def edit_watch(patch: WatchPatch, watch: OwnedWatch, db: Database) -> WatchInfo:
     )
     # A user can still stop a watch if its source loses approval.
     if patch.model_fields_set != {"status"} or patch.status != "paused":
-        _validate(db, draft)
+        _validate(db, draft, watch.user_id)
     watch.interval_seconds = draft.interval_seconds
     condition = draft.condition.model_dump(mode="json")
     if condition != watch.condition_json:

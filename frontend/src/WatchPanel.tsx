@@ -145,6 +145,7 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close }
           <div><dt>Total checks</dt><dd>{data.check_count?.toLocaleString() ?? "—"}</dd></div>
           <div><dt>Repeat alerts</dt><dd>{data.watch.alert_policy.rearm ? "Enabled" : "First match only per item"}</dd></div>
         </dl>
+        {data.product_status && <p className="repeat-note">Last product check · {data.product_status}</p>}
         {data.last_error && <p className="error">Last check failed ({data.last_error.replaceAll("_", " ")}).</p>}
         {data.state === "failed" && <p className="error">This source needs review before checks can restart.</p>}
         <p className="repeat-note">Times shown in {dates.resolvedOptions().timeZone}</p>

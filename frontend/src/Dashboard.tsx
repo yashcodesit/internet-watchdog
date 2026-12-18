@@ -53,8 +53,9 @@ export function Dashboard({ account, brand, signedOut }: Props) {
     return () => window.removeEventListener("focus", refresh)
   }, [refresh, creating, selected, settingsOpen])
 
-  function addWatch(watch: Watch) {
-    setData(current => current && { ...current, watches: [watch, ...current.watches] })
+  function addWatch(watch: Watch, source?: Source) {
+    setData(current => current && { ...current, watches: [watch, ...current.watches],
+      sources: source && !current.sources.some(s => s.id === source.id) ? [...current.sources,source] : current.sources })
     setQuery("")
     setFilter("all")
     setError("")
@@ -131,8 +132,7 @@ export function Dashboard({ account, brand, signedOut }: Props) {
             <Radar size={42}/>
             <h3>{watches.length ? "No matching watches" : "No watches yet"}</h3>
             {watches.length ? <button onClick={() => {setFilter("all"); setQuery("")}}>Clear filters</button>
-              : <p>{data.sources.length ? "Select New watch to choose a source and set your first rule."
-                : "No reviewed sources are available yet. Refresh after a source is added."}</p>}
+              : <p>Select New watch to enter a website and set your first rule.</p>}
           </div> : <ul>{results.map(watch => {
             const url = sources.get(watch.source_id)
             return <li key={watch.id}>
