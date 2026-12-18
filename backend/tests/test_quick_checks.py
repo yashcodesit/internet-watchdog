@@ -1,3 +1,4 @@
+import os
 from unittest.mock import AsyncMock
 
 import httpx
@@ -17,6 +18,12 @@ QUERY = {
     "authorized": True,
     "condition": {"kind": "keyword_appears", "keyword": "Results declared"},
 }
+
+
+@pytest.fixture(autouse=True)
+def isolate_shopping(monkeypatch):
+    monkeypatch.setattr(quick_checks, "search_stores", AsyncMock(return_value=([], 4)))
+    monkeypatch.setattr(quick_checks, "_limits", quick_checks.AttemptLimiter())
 
 
 async def login(client):
@@ -118,7 +125,12 @@ async def test_shopping_fallback_and_price_filter(client, monkeypatch):
     async def search():
         return await client.post("/shopping/search", headers=HEADER, json=query)
 
-    assert (await search()).json() == {"configured": False, "offers": []}
+    response = (await search()).json()
+    assert (
+        response["configured"]
+        and response["stores_checked"] == 4
+        and not response["offers"]
+    )
     monkeypatch.setattr(quick_checks.settings, "serpapi_key", SecretStr("test-only"))
 
     def get(self, url, params):
@@ -169,3 +181,82 @@ async def test_shopping_fallback_and_price_filter(client, monkeypatch):
         ).is_success
     assert (await search()).json()["offers"] == []
     assert "test-only" not in result.text
+
+
+async def test_direct_store_prices(client, monkeypatch):
+    from app import store_search
+
+    await login(client)
+    monkeypatch.setattr(quick_checks.settings, "serpapi_key", None)
+    monkeypatch.setattr(quick_checks, "search_stores", store_search.search_stores)
+    original = httpx.AsyncClient
+
+    def respond(request):
+        host = request.url.host
+        assert request.url.params["search"] == "Samsung Galaxy s24"
+        if host == store_search.STORES[0]:
+            return httpx.Response(503)
+        row = dict(
+            name="Samsung Galaxy S24 5G 128GB",
+            permalink=f"https://{host}/product/phone",
+            prices=dict(currency_code="INR", currency_minor_unit=2, price="4499900"),
+            is_in_stock=True,
+            is_purchasable=True,
+        )
+        if host == store_search.STORES[1]:
+            row["prices"].update(currency_minor_unit=0, price="54999")
+        return httpx.Response(
+            200,
+            json=[
+                row,
+                row | dict(is_in_stock=False),
+                row | dict(permalink="https://other.example/product"),
+                row | dict(name="Samsung Galaxy S24 case"),
+                row | dict(name="Samsung Galaxy S24 Ultra"),
+            ],
+        )
+
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **kw: original(transport=httpx.MockTransport(respond), **kw),
+    )
+    for i in (1, 2):
+        response = await client.post(
+            "/shopping/search",
+            headers=HEADER,
+            json=dict(product="samsung s24", budget=50000, currency="INR"),
+        )
+        data = response.json()
+        assert data["stores_checked"] == 3
+        assert [o["price"] for o in data["offers"]] == ["54999", "44999.00", "44999.00"]
+        assert all(
+            o["checked_at"] and o["in_stock"] and len(o["history"]) == i
+            for o in data["offers"]
+        )
+    assert not store_search.matches("Samsung S24 256gb", "Samsung Galaxy S24 128GB")
+
+
+@pytest.mark.skipif(
+    os.getenv("TEST_INR_STORES") != "1", reason="Optional retailer network check"
+)
+async def test_indian_store_search_live(client, monkeypatch):
+    from app import store_search
+
+    await login(client)
+    monkeypatch.setattr(quick_checks.settings, "serpapi_key", None)
+    monkeypatch.setattr(quick_checks, "search_stores", store_search.search_stores)
+    response = await client.post(
+        "/shopping/search",
+        headers=HEADER,
+        json=dict(product="samsung s24", budget=50000, currency="INR"),
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["stores_checked"] and data["offers"]
+    seen = set()
+    for item in data["offers"]:
+        assert item["direct"] and item["in_stock"] and item["checked_at"]
+        if item["store"] not in seen:
+            print(item["url"], item["price"])
+            seen.add(item["store"])

@@ -239,3 +239,10 @@ button:active:not(:disabled) { transform:translateY(1px); }
 .page-report p,.page-report li {font-size:.9rem;line-height:1.5;margin:4px 0}
 .page-report ul {list-style:disc;padding-left:18px;margin-top:10px}
 .manual-check .page-report {width:100%;grid-column:1/-1}
+
+.offer-heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
+.quick-results .store-offer {background:white;border:1px solid var(--line);gap:8px}
+.store-offer .offer-heading strong {font-size:1.35rem;letter-spacing:-.04em}
+.store-offer b {color:#006951}
+.store-offer .over-budget {color:#975212}
+.store-offer button {border-top:1px solid var(--line);padding-top:10px;margin-top:4px;text-align:left}

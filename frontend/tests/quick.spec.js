@@ -9,8 +9,8 @@ for (const width of [390,1440]) {
       if(path==="auth/me") return route.fulfill({json:{id:"user",email:"reader@example.org"}})
       if(path==="shopping/search") {
         expect(route.request().postDataJSON()).toEqual({product:"Samsung S25 256GB",currency:"INR",budget:"75000"})
-        return route.fulfill({json:{configured:true,offers:[
-          {url,title:"Samsung S25 256GB",price:"75000",direct:true,store:"Exact",history:[{price:"75000",at:"2026-01-01T00:00:00Z"}]},
+        return route.fulfill({json:{configured:true,stores_total:4,stores_checked:3,offers:[
+          {url,title:"Samsung S25 256GB",price:"75000",direct:true,store:"Exact",in_stock:true,checked_at:"2026-01-01T00:00:00Z",history:[{price:"75000",at:"2026-01-01T00:00:00Z"}]},
           {url,title:"Samsung S25 256GB",price:"75500",direct:true,store:"Phone Shop",history:[
             {price:"76000",at:"2026-01-01T00:00:00Z"},{price:"75500",at:"2026-01-02T00:00:00Z"}]},
         ]}})
@@ -25,6 +25,10 @@ for (const width of [390,1440]) {
     await page.getByLabel("Maximum price").fill("75000")
     await click("Find products")
     await expect(page.getByText("Exact price")).toBeVisible()
+    await expect(page.getByRole("link",{name:"Exact"})).toHaveAttribute("href",url)
+    await expect(page.getByText(/Listed in stock/)).toBeVisible()
+    await click("Refresh prices")
+    await expect(page.getByText(/3 of 4 catalogues/)).toBeVisible()
     await expect(page.getByText(/Above budget by .*500/)).toBeVisible()
     const slider=page.getByRole("slider")
     await slider.press("Home")
