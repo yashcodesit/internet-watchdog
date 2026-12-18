@@ -174,6 +174,53 @@ async def test_manual_check_between_runs(client, db, draft, monkeypatch):
     fetch.assert_awaited_once()
 
 
+async def test_manual_public_data_preview_and_saved_event(
+    client, db, draft, monkeypatch
+):
+    url = "https://campus.example/open-data"
+    response = await client.post(
+        "/websites",
+        headers=HEADER,
+        json=dict(
+            url=url,
+            authorized=True,
+            interval_seconds=900,
+            condition={"kind": "text_changed", "include_product": True},
+        ),
+    )
+    assert response.status_code == 201
+    watch = response.json()
+    path = "/watches/" + watch["id"]
+    start = datetime.now(UTC)
+
+    def scheduled(minutes, seats):
+        process_check(
+            db,
+            UUID(watch["id"]),
+            Observation(
+                source_id=UUID(watch["source_id"]),
+                source_url=url,
+                fetched_at=start + timedelta(minutes=minutes),
+                items=(Item(link=url, text=f"Seats available · {seats}"),),
+            ),
+        )
+        db.commit()
+
+    scheduled(0, 12)
+    monkeypatch.setattr("app.worker.checks.check_robots", AsyncMock())
+    monkeypatch.setattr(
+        "app.worker.checks.fetch",
+        AsyncMock(return_value=Document(url, b'{"seatsAvailable":8}')),
+    )
+    manual = await client.post(path + "/check", headers=HEADER)
+    assert manual.json()["message"] == "Seats available · 12 → 8"
+    assert (await client.get(path + "/events")).json() == []
+    scheduled(15, 8)
+    (event,) = (await client.get(path + "/events")).json()
+    assert event["evidence"]["changes"] == ["Seats available · 12 → 8"]
+    assert (await client.get(path + "/details")).json()["check_count"] == 2
+
+
 async def test_manual_price_check_while_paused(client, draft, monkeypatch):
     payload = dict(
         url="https://shop.example/",

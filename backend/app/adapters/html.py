@@ -86,6 +86,8 @@ def _product(soup: BeautifulSoup) -> dict:
 class HtmlAdapter:
     """Read static HTML without running scripts or loading related resources."""
 
+    sections = False
+
     def parse(self, body: bytes, *, source_url: HttpUrl) -> tuple[Item, ...]:
         try:
             markup = body.decode("utf-8-sig")
@@ -98,7 +100,18 @@ class HtmlAdapter:
         soup = BeautifulSoup(markup, "lxml")
         product = _product(soup)
         _clean(soup)
-        text = _text(soup.body)
+        if self.sections and soup.body:
+            for block in soup.body.select(
+                "p, li, div, section, article, tr, br, h1, h2, h3, h4, h5, h6"
+            ):
+                block.append("\n")
+            text = "\n".join(
+                line
+                for part in soup.body.get_text(" ").splitlines()
+                if (line := " ".join(part.split()))
+            )
+        else:
+            text = _text(soup.body)
         if not text:
             return ()
         return (
@@ -110,3 +123,55 @@ class HtmlAdapter:
                 **product,
             ),
         )
+
+
+def _public_fields(value, path="", depth=0):
+    if depth > 12 or len(path) > 400:
+        raise ParseError("Public data is too deeply nested")
+    if isinstance(value, dict):
+        for key, child in sorted(value.items()):
+            name = " ".join(
+                re.sub(r"(?<=[a-z])(?=[A-Z])", " ", key).replace("_", " ").split()
+            )
+            if name and not name.isupper():
+                name = name.capitalize()
+            if re.search(
+                r"password|secret|token|authorization|api.?key|cookie|^session.id$|^script$|^style$",
+                name,
+                re.I,
+            ):
+                continue
+            yield from _public_fields(
+                child, f"{path} / {name}" if path else name, depth + 1
+            )
+    elif isinstance(value, list):
+        if not value:
+            yield f"{path or 'List'} · No entries"
+        for child in value:
+            yield from _public_fields(child, path, depth + 1)
+    else:
+        raw = str(value) if value is not None else "Not specified"
+        if isinstance(value, str) and re.search(r"<[A-Za-z][^>]*>", raw):
+            raw = fragment_text(raw) or ""
+        if raw.strip():
+            yield f"{path or 'Value'} · {' '.join(raw.split())}"
+
+
+class PublicPageAdapter(HtmlAdapter):
+    """An explicitly supplied public page or JSON URL. Never discover other URLs."""
+
+    sections = True
+
+    def parse(self, body: bytes, *, source_url: HttpUrl) -> tuple[Item, ...]:
+        if not body.removeprefix(b"\xef\xbb\xbf").lstrip().startswith((b"{", b"[")):
+            return super().parse(body, source_url=source_url)
+        try:
+            data = json.loads(body.decode("utf-8-sig"))
+            lines = []
+            for line in _public_fields(data):
+                if len(lines) >= 2000 or "\x00" in line:
+                    raise ParseError("Unsupported public data")
+                lines.append(line)
+        except (ValueError, RecursionError) as exc:
+            raise ParseError("Invalid public data") from exc
+        return (Item(link=source_url, text="\n".join(lines)),) if lines else ()

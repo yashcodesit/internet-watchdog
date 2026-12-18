@@ -10,6 +10,7 @@ from app.evaluator.conditions import (
     NoticeRule,
     NumericThreshold,
     Stock,
+    TextChanged,
 )
 from app.schemas.observation import CheckResult, FailedCheck, Item, Observation
 
@@ -138,6 +139,15 @@ def _evaluate_item(rule: Condition, item: Item, prior: Item | None) -> Outcome:
     if prior is None:
         return Outcome.BASELINE
     old = (prior.title, prior.text)
+    if (
+        isinstance(rule, TextChanged)
+        and prior.text
+        and item.text
+        and not prior.external_id
+        and item.link
+        and (prior.title is None) != (item.title is None)
+    ):
+        return Outcome.MATCH
     # A missing field cannot establish either absence or a change.
     if any((a is None) != (b is None) for a, b in zip(old, fields)):
         return Outcome.UNKNOWN
@@ -147,7 +157,19 @@ def _evaluate_item(rule: Condition, item: Item, prior: Item | None) -> Outcome:
         )
     before = tuple(_normalize(value) for value in old if value)
     after = tuple(_normalize(value) for value in fields if value)
-    return _result(before != after)
+    if not rule.include_product:
+        return _result(before != after)
+    price_changed = (
+        prior.value is not None
+        and item.value is not None
+        and (prior.currency, prior.value) != (item.currency, item.value)
+    )
+    stock_changed = (
+        prior.in_stock is not None
+        and item.in_stock is not None
+        and prior.in_stock != item.in_stock
+    )
+    return _result(before != after or price_changed or stock_changed)
 
 
 def evaluate(

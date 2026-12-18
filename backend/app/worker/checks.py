@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.adapters.base import SourceAdapter, observe
-from app.adapters.html import HtmlAdapter
+from app.adapters.html import HtmlAdapter, PublicPageAdapter
 from app.adapters.notices import BOARDS, NoticeAdapter
 from app.adapters.rss import RssAdapter
 from app.fetcher import FetchError, fetch, validate_url
@@ -168,7 +168,7 @@ async def fetch_result(
         )
         code = f"http_{exc.status}" if exc.code == "http" else exc.code
         return Result(check, code, transient, exc.retry_after)
-    check = observe(adapter, context, document.body)
+    check = observe(PublicPageAdapter() if custom else adapter, context, document.body)
     if isinstance(check, FailedCheck):
         return Result(check, check.reason, transient=True)
     return Result(check)

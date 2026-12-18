@@ -7,10 +7,18 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID, uuid5
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, HttpUrl, ValidationError
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    HttpUrl,
+    ValidationError,
+    computed_field,
+)
 
 from app.adapters.base import SourceAdapter, observe
-from app.evaluator.conditions import Condition, NumericThreshold, Stock
+from app.changes import describe
+from app.evaluator.conditions import Condition, NumericThreshold, Stock, TextChanged
 from app.evaluator.matching import ItemKey, Outcome, evaluate_items, item_key
 from app.fetcher import FetchError, fetch
 from app.schemas.observation import CheckContext, CheckResult, FailedCheck, Item
@@ -48,6 +56,13 @@ class Event(BaseModel):
     previous_at: datetime | None
     before: Item | None
     after: Item
+
+    @computed_field
+    @property
+    def changes(self) -> list[str]:
+        if self.before and isinstance(self.condition, TextChanged):
+            return describe(self.before, self.after, self.condition.include_product)
+        return []
 
 
 @dataclass(frozen=True)

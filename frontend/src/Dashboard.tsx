@@ -13,6 +13,7 @@ export function Dashboard({ account, brand, signedOut }: Props) {
   const [data, setData] = useState<{ watches: Watch[]; sources: Source[] }>()
   const [filter, setFilter] = useState("all")
   const [query, setQuery] = useState("")
+  const [monitorUrl, setMonitorUrl] = useState("")
   const [sort, setSort] = useState("newest")
   const pinKey = "watchdog:pins:" + account.id
   const [pins, setPins] = useState<string[]>(() => {
@@ -76,6 +77,7 @@ export function Dashboard({ account, brand, signedOut }: Props) {
     setData(current => current && { ...current, watches: [watch, ...current.watches],
       sources: source && !current.sources.some(s => s.id === source.id) ? [...current.sources,source] : current.sources })
     setQuery("")
+    setMonitorUrl("")
     setFilter("all")
     setError("")
     setCreating(false)
@@ -160,6 +162,20 @@ export function Dashboard({ account, brand, signedOut }: Props) {
               <Icon size={21}/><span>{label}</span><strong>{count}</strong>
             </button>)}
         </div>
+        <form className="monitor-site" onSubmit={e => {
+          e.preventDefault()
+          setCreated(false)
+          setPreset({url:monitorUrl.trim(),condition:{kind:"text_changed"}})
+          setCreating(true)
+        }}>
+          <label htmlFor="monitor-url">Monitor a website</label>
+          <p>See what was added, edited or removed. No keyword needed.</p>
+          <div>
+            <input id="monitor-url" type="url" placeholder="https://example.org/updates" required
+              maxLength={2048} value={monitorUrl} onChange={e=>setMonitorUrl(e.target.value)}/>
+            <button className="primary" disabled={busy || leaving}><Radar size={17}/>Monitor changes</button>
+          </div>
+        </form>
         <section className="panel">
           <div className="toolbar"><h2>{filter === "all" ? "Your watches" : filter === "active" ? "Active watches" : "Paused watches"}</h2>
             {watches.length > 0 && <div className="watch-tools">

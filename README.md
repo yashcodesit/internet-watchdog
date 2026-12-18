@@ -281,6 +281,28 @@ Shopping pages use the seller and product ID or title, so their history
 is separate from a later direct watch. Prices exclude checkout adjustments.
 Price history belongs to the account and can outlive a deleted watch.
 
+## Monitor a website without a keyword
+
+Paste a public HTTPS page in **Monitor a website** and select **Monitor
+changes**. Review the interval and confirm permission. The first successful
+check establishes a baseline. Open **Details → What changed** for dated
+summaries of added, removed or edited information and the before and after
+text. **Check now** previews changes without advancing the scheduled baseline.
+The same summaries appear in alerts for configured destinations.
+
+The monitor compares the page title and static text, ignoring whitespace,
+scripts and styling. A new website monitor also checks published price and
+availability when both readings contain a single structured offer. Uncheck
+that option to compare text alone. Existing text watches keep their settings.
+
+For data updates, supply a public JSON URL directly. Object keys are sorted,
+so reordering keys alone won't trigger a change. For example, a change to
+`seatsAvailable` can appear as **Seats available · 12 → 8**. Responses are
+limited to 2,000 fields and 12 levels of nesting. Use only public data you
+have permission to store. The worker does not discover hidden endpoints,
+read private databases, run JavaScript or sign in. Content changes such as
+timestamps can trigger a report even when the main announcement is unchanged.
+
 ## Create a watch
 
 1. Select **New watch** and choose a source or **Enter website URL**. The form shows the rules
@@ -307,7 +329,7 @@ and observations can remain in the database after deletion.
 - **A keyword appears** matches a newly present phrase such as “Admissions
   open”. A phrase alone cannot verify an exam result or distinguish a
   forecast from a declaration.
-- **Text changes** compares the page title and visible static text.
+- **Website content changes** compares published information as described above.
 - **Price reaches a target** compares the published price in your selected
   currency and can require availability. **Stock availability changes**
   monitors the selected stock state. Both require one JSON-LD Product with

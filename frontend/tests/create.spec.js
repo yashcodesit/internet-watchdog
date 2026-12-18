@@ -80,6 +80,20 @@ for (const width of [1440, 390]) {
   })
 }
 
+test("monitor a URL without a keyword",async ({page})=>{
+  const {saves}=await setup(page,[])
+  await page.keyboard.press("Escape")
+  await page.getByLabel("Monitor a website").fill("https://campus.example/notices")
+  await page.getByRole("button",{name:"Monitor changes"}).click()
+  await expect(page.getByLabel("Alert when")).toHaveValue("text_changed")
+  await expect(page.getByLabel("Keyword or phrase")).toHaveCount(0)
+  await page.getByLabel("I have permission").check()
+  await page.getByRole("button",{name:"Preview rule"}).click()
+  await page.getByRole("button",{name:"Create watch"}).click()
+  await expect(page.getByRole("link")).toHaveAttribute("href","https://campus.example/notices")
+  expect(saves[0].condition).toEqual({kind:"text_changed",include_product:true})
+})
+
 test("empty catalogue offers a custom website and permits closing", async ({page}) => {
   const {previews, saves} = await setup(page, [])
   await expect(page.getByLabel("Website URL")).toBeVisible()

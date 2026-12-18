@@ -86,8 +86,8 @@ export function ImageSearch({onProduct}:{onProduct:(query:string)=>void}) {
     <small>In Google Images, select the camera and upload a photo. Watchdog doesn’t receive the file.</small>
     {error && <p role="alert" className="error">Couldn’t reach Wikimedia Commons. Try again or search Google Images.</p>}
     {results && <p role="status">{results.length ? results.length+(results.length===1?" image":" images")+" from Wikimedia Commons" : "No matching images. Try fewer words."}</p>}
-    {(results || error) && <div className="image-actions">
-      <a className="search-external" target="_blank" rel="noreferrer" href={"https://www.google.com/search?tbm=isch&q="+encodeURIComponent(term)}>Google Images ↗</a>
+    {!link && term && term.length<=140 && <div className="image-actions">
+      <a className="search-external" target="_blank" rel="noreferrer" href={"https://www.google.com/search?tbm=isch&q="+encodeURIComponent(term)}>Search Google Images ↗</a>
       <button type="button" onClick={()=>onProduct(term)}>Check product prices →</button>
     </div>}
     <div className="image-grid">{results?.map(photo=><article key={photo.page}>

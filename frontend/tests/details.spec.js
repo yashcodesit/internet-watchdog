@@ -12,6 +12,7 @@ const initial = {
 const events = Array.from({length:6}, (_, i) => ({
   id: String(i), evidence: {
     source_url:source.canonical_url, condition:{kind:"text_changed"},
+    changes:["Updated · Registration closed → Registration open " + i,"Added · Enrolment notice"],
     observed_at:"2026-12-17T10:01:00Z", previous_at:"2026-12-17T10:00:00Z",
     before:{text:"Registration closed"}, after:{text:"Registration open " + i},
   },
@@ -69,9 +70,11 @@ for (const width of [1440,390]) {
     await expect(panel.getByText("Total checks").locator("+ dd")).toHaveText("17")
     await expect(panel.locator("time").first()).toHaveAttribute("datetime","2026-12-17T10:01:00Z")
     await expect(panel.locator("time").nth(1)).toHaveAttribute("datetime","2026-12-17T10:02:30Z")
+    await expect(panel.locator(".history summary").first()).toContainText("Updated · Registration closed → Registration open 0")
     await panel.locator(".history summary").first().click()
+    await expect(panel.getByText("Added · Enrolment notice").first()).toBeVisible()
     await expect(panel.getByText("Registration closed",{exact:false}).first()).toBeVisible()
-    await expect(panel.getByText("Registration open 0",{exact:false})).toBeVisible()
+    await expect(panel.locator(".history p").filter({hasText:"Registration open 0"})).toBeVisible()
     await page.screenshot({path:info.outputPath("details.png")})
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
     await click("Older")

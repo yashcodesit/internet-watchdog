@@ -48,7 +48,7 @@ def _headline(event: Event) -> str:
         return f"Value {comparison[rule.operator]} {target}" + (
             " and in stock" if rule.require_in_stock else ""
         )
-    return "Page text changed"
+    return "Website updated"
 
 
 def _focus(value: str, prior: str, event: Event) -> int:
@@ -95,11 +95,16 @@ def _timestamp(value: datetime) -> str:
 def render(event: Event) -> Alert:
     headline = _headline(event)
     source = str(event.source_url)
-    rows = [
-        ("Observed", _timestamp(event.observed_at)),
-        ("Now", _evidence(event.after, event.before, event)),
-    ]
-    if event.before:
+    rows = [("Observed", _timestamp(event.observed_at))]
+    changes = event.changes
+    if changes:
+        rows.extend(
+            ("What changed" if i == 0 else "Also changed", change)
+            for i, change in enumerate(changes)
+        )
+    else:
+        rows.append(("Now", _evidence(event.after, event.before, event)))
+    if event.before and not changes:
         label = "Before" + (
             f" ({_timestamp(event.previous_at)})" if event.previous_at else ""
         )
