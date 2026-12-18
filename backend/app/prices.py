@@ -74,6 +74,11 @@ def ranked(rows, budget):
     ordered = sorted(rows, key=distance)
     # Keep both neighbours visible even when one side fills the page.
     selected = ordered[:10]
+    stores = {o.get("store") for o in selected}
+    for row in ordered[10:]:
+        if row.get("store") not in stores and len(selected) < 20:
+            selected.append(row)
+            stores.add(row.get("store"))
     for side in (-1, 1):
         nearest = next(
             (o for o in ordered if (Decimal(o["price"]) - budget) * side > 0), None

@@ -32,6 +32,11 @@ def test_no_guessing_from_ambiguous_prices():
 
 @pytest.mark.anyio
 async def test_robots_deny(monkeypatch):
+    sku = "https://www.croma.com/phone/p/123"
+    assert websites._product_excluded(sku, "disallow: /*/p/*")
+    assert websites._product_excluded(sku, "disallow: /*123$")
+    assert not websites._product_excluded(sku, "disallow: */list/*")
+    assert websites._product_excluded(URL, "disallow: */list/*")
     for content in (
         b"User-agent: *\nDisallow: /item",
         b"<html>Sign in",

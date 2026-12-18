@@ -193,6 +193,8 @@ async def test_direct_store_prices(client, monkeypatch):
 
     def respond(request):
         host = request.url.host
+        if host not in store_search.STORES:
+            return httpx.Response(503)
         assert request.url.params["search"] == "Samsung Galaxy s24"
         if host == store_search.STORES[0]:
             return httpx.Response(503)
@@ -256,7 +258,38 @@ async def test_indian_store_search_live(client, monkeypatch):
     assert data["stores_checked"] and data["offers"]
     seen = set()
     for item in data["offers"]:
-        assert item["direct"] and item["in_stock"] and item["checked_at"]
+        assert item.get("in_stock") is not False and item["checked_at"]
+        assert item["direct"] or item["via"] == "Smartprix"
         if item["store"] not in seen:
-            print(item["url"], item["price"])
+            print(item["store"], item["price"])
             seen.add(item["store"])
+
+
+async def test_marketplace_price_sources():
+    from app.store_search import CROMA, SMART, parse_prices
+
+    html = """<h1>Samsung Galaxy S24</h1><div class="active"><a class="clamp-2">8GB RAM +256GB</a></div>
+    <div class="sm-pc-item"><a class="logo"><img alt="amazon"></a><div class="price">₹57,999</div>
+    <a href="https://l.smartprix.com/l?k=example" class="btn">View</a></div>"""
+
+    def read(markup, query="Samsung S24"):
+        return parse_prices(SMART, SMART + "/mobiles/samsung-s24", query, markup)
+
+    (offer,) = read(html)
+    assert (
+        offer["store"] == "Amazon" and offer["price"] == "57999" and not offer["direct"]
+    )
+    assert read(html.replace("amazon", "flipkart"))[0]["store"] == "Flipkart"
+    assert not read(html, "Samsung S24 128GB")
+    assert not read(html.replace("View", "Out of stock"))
+    assert not read(html.replace("l.smartprix.com", "other.example"))
+    data = """<script type="application/ld+json">{"@type":"Product","name":"Samsung Galaxy S24",
+    "description":"line one
+line two","offers":{"@type":"Offer","priceCurrency":"INR","price":"64999.00"}}}</script>"""
+    (croma,) = parse_prices(CROMA, CROMA + "/phone/p/123", "Samsung S24", data)
+    assert (
+        croma["store"] == "Croma" and croma["direct"] and croma["price"] == "64999.00"
+    )
+    assert not parse_prices(
+        CROMA, CROMA + "/phone/p/123", "Samsung S24", data.replace("INR", "USD")
+    )

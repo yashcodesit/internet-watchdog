@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from fnmatch import fnmatchcase
 from urllib.parse import parse_qsl
 from urllib.robotparser import RobotFileParser
 
@@ -52,6 +53,20 @@ def website_url(raw: str) -> str:
     return str(url)
 
 
+def _product_excluded(url: str, directive: str) -> bool:
+    # Only interpret wildcard exclusions on unencoded Croma catalogue paths.
+    # Deny a matching rule even when a more specific Allow is also present.
+    if not re.fullmatch(r"https://www\.croma\.com/[a-zA-Z0-9_-]+/p/\d+", url):
+        return True
+    path = httpx.URL(url).path.lower()
+    pattern = directive.partition(":")[2].strip()
+    if any(char in pattern for char in "%[]\\") or "$" in pattern[:-1]:
+        return True
+    if "?" in pattern:
+        return False  # the validated path cannot contain a query string
+    return fnmatchcase(path, pattern[:-1] if pattern.endswith("$") else pattern + "*")
+
+
 async def check_robots(url: str) -> None:
     robots = str(httpx.URL(url).join("/robots.txt"))
     try:
@@ -68,8 +83,9 @@ async def check_robots(url: str) -> None:
             # Reject HTML fallbacks and patterns the standard parser cannot enforce.
             for line in lines:
                 directive = line.partition("#")[0].strip().lower()
-                if directive.startswith("<") or re.match(
-                    r"disallow\s*:.*[*$]", directive
+                if directive.startswith("<") or (
+                    re.match(r"disallow\s*:.*[*$]", directive)
+                    and _product_excluded(url, directive)
                 ):
                     raise FetchError("blocked")
             rules.parse(lines)

@@ -5,9 +5,9 @@ import { ImageSearch } from "./ImageSearch"
 import { api, ApiError, type Account, type Watch } from "./api"
 import { PriceChart, type PricePoint } from "./PriceChart"
 
-export type Preset = { url: string; condition: Watch["condition"] }
+export type Preset = { url: string; listing?:{title:string; url:string}; condition: Watch["condition"] }
 type Result = { url:string; title?:string; matched?:boolean | null; price?:string; in_stock?:boolean | null; error?:string; history?:PricePoint[] }
-type Shopping = { stores_checked?:number; stores_total?:number; configured:boolean; unavailable?:boolean; offers:{title:string;url:string;price:string;store:string;direct:boolean;checked_at?:string;in_stock?:boolean;saved?:boolean;history:PricePoint[]}[] }
+type Shopping = { stores_checked?:number; stores_total?:number; configured:boolean; unavailable?:boolean; offers:{title:string;url:string;price:string;store:string;direct:boolean;via?:string;checked_at?:string;in_stock?:boolean;saved?:boolean;history:PricePoint[]}[] }
 type Props = {accountId:string; initial:SearchDraft; record:(entry:SearchDraft)=>void; close:()=>void; signedOut:(message:string)=>void; watch:(preset:Preset)=>void}
 
 export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Props) {
@@ -41,6 +41,16 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
     const delta = Math.round(Number(price)*100) - Math.round(Number(budget)*100)
     if (delta === 0) return "Exact price"
     return (delta > 0 ? "Above budget by " : "Within budget · Save ") + money(String(Math.abs(delta)/100))
+  }
+  function actions(url:string, price:string, direct=true, available=true, title="Store listing") {
+    const above=Number(price)>Number(budget)
+    return <>
+      {above && !direct && <small>To watch this offer, paste the final retailer URL. Scheduled checks depend on store access.</small>}
+      <div className="purchase-actions">
+        <a href={url} target="_blank" rel="noopener noreferrer">{available?"Buy":"Check availability"} <ArrowUpRight size={15}/></a>
+        {above && <button type="button" onClick={()=>watch({url:direct ? url : "",condition,listing:direct ? undefined : {url,title}})}>Set up watch</button>}
+      </div>
+    </>
   }
   function clear() { setResults([]); setSearch(undefined); setError("") }
   function remember(webOnly=false) {
@@ -134,7 +144,7 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
           </div>
           <label htmlFor="quick-links">Or compare store links</label>
           <textarea id="quick-links" rows={2} value={links} placeholder="Paste up to five product URLs, one per line" onChange={e => {setLinks(e.target.value); setPermission(false)}}/>
-          <small>{byName ? (currency==="INR" ? "Search participating stores by name. Add storage or colour to narrow the results." : "Search available shopping listings and saved prices.")
+          <small>{byName ? (currency==="INR" ? "Search Indian stores and Smartprix offers, including Amazon and Flipkart when listed. Add storage or colour to narrow results." : "Search available shopping listings and saved prices.")
             : "Only pasted pages are checked. Use one link per store with a single structured offer. Verify the model yourself."}</small>
         </>}
         {!byName && (shopping || query.trim()) && <label className="repeat"><input type="checkbox" required checked={permission} onChange={e => setPermission(e.target.checked)}/>
@@ -149,7 +159,7 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
         {search.configured && <button type="button" disabled={busy} onClick={()=>submit()}>Refresh prices</button>}
       </div>}
       {search && search.stores_total && <small>{search.stores_checked} of {search.stores_total} catalogues responded. {fresh.length ? "Closest price per store first. Confirm the variant and final price at checkout." : ""}</small>}
-      {search && !fresh.length && <p>{search.unavailable ? "Stores could not be reached. Please retry." : !search.configured ? "Live search is unavailable for this currency." : "No matching in-stock listings returned. Try a shorter model name."}
+      {search && !fresh.length && <p>{search.unavailable ? "Stores could not be reached. Please retry." : !search.configured ? "Live search is unavailable for this currency." : "No matching prices returned. Try a shorter model name."}
         {offers.length>0 && " Showing saved prices only."}</p>}
       {ordered.map((offer,i) => <article className="store-offer" key={offer.url+offer.store+i}>
         <div className="offer-heading">
@@ -159,11 +169,10 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
         <span>{offer.title}</span>
         <b className={Number(offer.price)>Number(budget)?"over-budget":""}>{comparison(offer.price)}</b>
         {offer.saved ? <small>Saved price · Verify current availability</small> :
-          offer.checked_at && <small>{offer.in_stock && "Listed in stock · "}Checked {new Date(offer.checked_at).toLocaleString()}</small>}
+          offer.checked_at && <small>{offer.via && "Via "+offer.via+" · "}{offer.in_stock ? "Listed in stock · " : "Stock unconfirmed · "}Checked {new Date(offer.checked_at).toLocaleString()}</small>}
         {offer.history.length>1 && <PriceChart points={offer.history} currency={currency} target={budget}/>}
-        {!offer.direct && <small>Open the offer and copy the retailer’s product URL for the watch.</small>}
-        <button onClick={() => watch({url:offer.direct ? offer.url : "",condition})}>
-          {Number(offer.price)>Number(budget) ? "Watch for a price drop →" : "Set up watch →"}</button>
+        {offer.store==="Croma" && Number(offer.price)>Number(budget) && <small>Croma may block scheduled checks. Use Refresh prices here if your watch cannot read the page.</small>}
+        {actions(offer.url,offer.price,offer.direct,!offer.saved && (offer.direct || !!offer.via),offer.title)}
       </article>)}
       {byName && (search || error) && query.trim() && budget && <a href={searchUrl} target="_blank" rel="noreferrer">Search Google Shopping <ArrowUpRight size={14}/></a>}
       {results.map(result => <article key={result.url}>
@@ -173,7 +182,8 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
           <strong>{result.price ? money(result.price)+" · "+comparison(result.price) : result.matched ? "Keyword found" : "Keyword not found"}</strong>
           {result.history && <PriceChart points={result.history} currency={currency} target={budget}/>}
           {result.price && <small>{result.in_stock == null ? "Stock unknown" : result.in_stock ? "In stock" : "Out of stock"}</small>}
-          <button onClick={() => watch({url:result.url,condition})}>Set up watch →</button>
+          {result.price ? actions(result.url,result.price,true,result.in_stock!==false)
+            : <button onClick={() => watch({url:result.url,condition})}>Set up watch →</button>}
         </>}
       </article>)}
     </div>

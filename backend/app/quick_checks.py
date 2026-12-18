@@ -319,7 +319,7 @@ def shopping(query: ShoppingQuery, user: CurrentUser, db: Database):
             "configured": True,
             "unavailable": not checked,
             "stores_checked": checked,
-            "stores_total": len(STORES),
+            "stores_total": len(STORES) + 2,
             "offers": catalog(db, owner, query, fresh),
         }
     country = {"INR": "in", "USD": "us", "GBP": "gb"}[query.currency]
