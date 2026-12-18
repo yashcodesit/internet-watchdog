@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { ArrowUpRight, Globe2, Search, ShoppingBag, X } from "lucide-react"
 import { api, ApiError, type Account, type Watch } from "./api"
+import { PriceChart, type PricePoint } from "./PriceChart"
 
 export type Preset = { url: string; condition: Watch["condition"] }
-type Result = { url:string; title?:string; matched?:boolean | null; price?:string; in_stock?:boolean | null; error?:string }
-type Shopping = { configured:boolean; offers:{title:string;url:string;price:string;store:string}[] }
+type Result = { url:string; title?:string; matched?:boolean | null; price?:string; in_stock?:boolean | null; error?:string; history?:PricePoint[] }
+type Shopping = { configured:boolean; unavailable?:boolean; offers:{title:string;url:string;price:string;store:string;direct:boolean;saved?:boolean;history:PricePoint[]}[] }
 type Props = {accountId:string; close:()=>void; signedOut:(message:string)=>void; watch:(preset:Preset)=>void}
 
 export function QuickCheck({accountId,close,signedOut,watch}:Props) {
@@ -27,6 +28,11 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
     : {kind:"keyword_appears",keyword:query.trim()}
   const searchUrl = "https://www.google.com/search?tbm=shop&q=" + encodeURIComponent(query.trim()+" under "+currency+" "+budget)
   const money = (price:string) => Number(price).toLocaleString(undefined,{style:"currency",currency})
+  function comparison(price:string) {
+    const delta = Math.round(Number(price)*100) - Math.round(Number(budget)*100)
+    if (delta === 0) return "Exact price"
+    return (delta > 0 ? "Above budget by " : "Within budget · Save ") + money(String(Math.abs(delta)/100))
+  }
   function clear() { setResults([]); setSearch(undefined); setError("") }
   function switchMode(product:boolean) {
     if (product === shopping) return
@@ -71,7 +77,8 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
             return {url,error:failure(err)}
           }
         }))
-        setResults(rows.sort((a,b) => Number(a.price ?? Infinity)-Number(b.price ?? Infinity)))
+        const distance = (row:Result) => Math.abs(Number(row.price ?? Infinity)-Number(budget))
+        setResults(rows.sort((a,b) => distance(a)-distance(b) || Number(a.price)-Number(b.price)))
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) signedOut("Session expired. Sign in again.")
@@ -97,7 +104,7 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
         </> : <>
           <label htmlFor="quick-product">Product name, model or link</label>
           <input id="quick-product" maxLength={2048} value={query} placeholder="e.g. Sony WH-1000XM5" onChange={e => {setQuery(e.target.value);setPermission(false)}}/>
-          <label htmlFor="quick-budget">Maximum price</label>
+          <label htmlFor="quick-budget">Maximum price or desired price</label>
           <div className="quick-budget">
             <input id="quick-budget" required type="number" min="0.01" max="9999999999999" step="0.01" value={budget} placeholder="25000" onChange={e => setBudget(e.target.value)}/>
             <select aria-label="Currency" value={currency} onChange={e => setCurrency(e.target.value)}>
@@ -106,7 +113,8 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
           </div>
           <label htmlFor="quick-links">Or compare store links</label>
           <textarea id="quick-links" rows={3} value={links} placeholder="Paste up to five product URLs, one per line" onChange={e => {setLinks(e.target.value); setPermission(false)}}/>
-          <small>{byName ? "Name search uses Google Shopping via SerpApi when configured. Check the model and seller before buying."
+          <small>Exact price first, then nearest prices above and below. Price readings are saved to your account.</small>
+          <small>{byName ? "Search your price history and Google Shopping via SerpApi when configured. Verify the model and seller."
             : "Only pasted pages are checked. Use one link per store with a single structured offer. Verify the model yourself."}</small>
         </>}
         {!byName && <label className="repeat"><input type="checkbox" required checked={permission} onChange={e => setPermission(e.target.checked)}/>
@@ -116,14 +124,25 @@ export function QuickCheck({accountId,close,signedOut,watch}:Props) {
     </form>
     <div ref={output} aria-live="polite" className="quick-results">
       {error && <p role="alert" className="error">{error}</p>}
-      {search && !search.offers.length && <p>{search.configured ? "No priced offers within budget were returned." : "In-app shopping search isn’t configured. Search in your browser, then paste store links above."}</p>}
+      {search && (!search.configured || search.unavailable) && <p>{search.unavailable ? "Live search is unavailable." : "Live search needs a SerpApi key."} Showing saved listings only. Search Google Shopping and paste store links above to compare new listings.</p>}
+      {search && !search.offers.length && <p>No matching prices found.</p>}
       {byName && (search || error) && query.trim() && budget && <a href={searchUrl} target="_blank" rel="noreferrer">Search Google Shopping <ArrowUpRight size={14}/></a>}
-      {search?.offers.map((offer,i) => <article key={i}><strong>{money(offer.price)} · {offer.store}</strong><a target="_blank" rel="noreferrer" href={offer.url}>{offer.title} ↗</a></article>)}
+      {search?.offers.map((offer,i) => <article key={i}>
+        <strong>{money(offer.price)} · {offer.store}</strong>
+        <a target="_blank" rel="noreferrer" href={offer.url}>{offer.title} ↗</a>
+        {offer.saved && <small>Saved price · Verify current availability</small>}
+        <b>{comparison(offer.price)}</b>
+        <PriceChart points={offer.history} currency={currency} target={budget}/>
+        {!offer.direct && <small>Open the offer and copy the retailer’s product URL for the watch.</small>}
+        <button onClick={() => watch({url:offer.direct ? offer.url : "",condition})}>
+          {Number(offer.price)>Number(budget) ? "Watch for a price drop →" : "Set up watch →"}</button>
+      </article>)}
       {results.map(result => <article key={result.url}>
         <b>{result.title || result.url}</b>
         {result.title && <small>{result.url}</small>}
         {result.error ? <p>{result.error}</p> : <>
-          <strong>{result.price ? money(result.price)+" · "+(result.matched ? "Within budget" : "Above budget") : result.matched ? "Keyword found" : "Keyword not found"}</strong>
+          <strong>{result.price ? money(result.price)+" · "+comparison(result.price) : result.matched ? "Keyword found" : "Keyword not found"}</strong>
+          {result.history && <PriceChart points={result.history} currency={currency} target={budget}/>}
           {result.price && <small>{result.in_stock == null ? "Stock unknown" : result.in_stock ? "In stock" : "Out of stock"}</small>}
           <button onClick={() => watch({url:result.url,condition})}>Set up watch →</button>
         </>}

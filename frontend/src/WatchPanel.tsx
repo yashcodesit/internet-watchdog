@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronDown, Pause, Pencil, Play, RefreshCw, Trash2, X } 
 import { api, ApiError, rule, type Item, type Watch, type WatchDetails, type WatchEvent } from "./api"
 import { CreateWatch } from "./CreateWatch"
 import { interval } from "./interval"
+import { PriceChart } from "./PriceChart"
 
 const pageSize = 5
 type Reading = { checked_at: string, message: string }
@@ -187,6 +188,8 @@ export function WatchPanel({ id, accountId, signedOut, changed, removed, close, 
           <div><dt>Repeat alerts</dt><dd>{data.watch.alert_policy.rearm ? "Enabled" : "First match only per item"}</dd></div>
         </dl>
         {data.product_status && <p className="repeat-note">Last product check · {data.product_status}</p>}
+        {data.watch.condition.kind === "numeric_threshold" && data.watch.condition.currency && data.watch.condition.threshold &&
+          <PriceChart points={data.price_history ?? []} currency={data.watch.condition.currency} target={data.watch.condition.threshold}/>}
         {data.last_error && <p className="error">Last check failed ({data.last_error.replaceAll("_", " ")}).</p>}
         {data.state === "failed" && <p className="error">This source needs review before checks can restart.</p>}
         <p className="repeat-note">Times shown in {dates.resolvedOptions().timeZone}</p>

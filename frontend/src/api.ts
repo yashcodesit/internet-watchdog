@@ -33,6 +33,7 @@ export type WatchDetails = {
   last_check_at: string | null
   check_count: number
   product_status?: string | null
+  price_history?: import("./PriceChart").PricePoint[]
   last_error: string | null
   next_check_at: string | null
 }

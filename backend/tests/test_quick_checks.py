@@ -99,6 +99,15 @@ async def test_price_and_blocked_pages(client, monkeypatch):
     )
     assert (await check("other", "USD")).status_code == 422
     assert (await check("missing")).status_code == 422
+    monkeypatch.setattr(quick_checks.settings, "serpapi_key", None)
+    found = await client.post(
+        "/shopping/search",
+        headers=HEADER,
+        json={"product": "shop", "budget": "450", "currency": "INR"},
+    )
+    listing = found.json()["offers"][0]
+    assert listing["direct"] and listing["saved"]
+    assert listing["history"][0]["price"] == "499.5"
 
 
 async def test_shopping_fallback_and_price_filter(client, monkeypatch):
@@ -129,13 +138,34 @@ async def test_shopping_fallback_and_price_filter(client, monkeypatch):
                     item,
                     item | dict(price="$200", extracted_price=200),
                     item | dict(product_link="javascript:alert(1)"),
-                    item | dict(extracted_price=501),
-                    item | dict(price="₹450", extracted_price=450),
+                    item | dict(product_id="over", price="₹501", extracted_price=501),
+                    item
+                    | dict(
+                        link="https://seller.example/product",
+                        price="₹450",
+                        extracted_price=450,
+                    ),
+                    item | dict(product_id="under", price="₹499", extracted_price=499),
                 ]
             },
         )
 
     monkeypatch.setattr(httpx.Client, "get", get)
     result = await search()
-    assert [row["price"] for row in result.json()["offers"]] == ["450", "500"]
+    assert [row["price"] for row in result.json()["offers"]] == [
+        "500",
+        "499",
+        "501",
+        "450",
+    ]
+    assert result.json()["offers"][-1]["direct"]
+    assert not result.json()["offers"][0]["direct"]
+    assert all(len(o["history"]) == 2 for o in (await search()).json()["offers"])
+    monkeypatch.setattr(quick_checks.settings, "serpapi_key", None)
+    other = {"email": "other@example.org", "password": "second-test-pass"}
+    for action in ("register", "login"):
+        assert (
+            await client.post("/auth/" + action, headers=HEADER, json=other)
+        ).is_success
+    assert (await search()).json()["offers"] == []
     assert "test-only" not in result.text

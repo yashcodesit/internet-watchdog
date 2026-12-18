@@ -232,7 +232,11 @@ Sign in and select **Quick check**. Choose **Keyword**, paste a public
 HTTPS link and enter a phrase. **Check now** tests the current title and
 static text. A scheduled keyword watch alerts on a new appearance.
 
-Under **Product price**, enter your maximum price in INR, USD or GBP.
+Under **Product price**, enter your desired price in INR, USD or GBP.
+An exact match comes first, followed by the closest prices on either side.
+The cheaper offer wins a tie. For an expensive listing choose **Watch for
+a price drop** to review an alert at or below your target. Switch the
+comparison to **Below** for a strict limit.
 Paste a direct product link or compare up to five links, one per host.
 Prices at the limit qualify. Each page needs a single structured JSON-LD
 offer in the selected currency. Check the exact variant, stock, delivery
@@ -243,16 +247,26 @@ Direct checks use the same site restrictions as custom watches. They share
 a host cooldown with the worker and allow ten checks per account per minute
 on one API process. They create no watch, event or notification.
 
-For product discovery, enter a model name without links. By default,
-**Find products** offers a Google Shopping link for the name and budget.
-To enable in-app results, an operator can set `SERPAPI_KEY` in the backend
+For product discovery, enter a model name without links. **Find products**
+searches up to 250 of your most recently priced listings in that currency.
+Saved readings have timestamps and may be stale. For live discovery across
+stores, an operator can set `SERPAPI_KEY` in the backend
 environment and restart the API. This sends the product query and market
 to [SerpApi](https://serpapi.com/google-shopping-api) and can consume paid
 quota. Configure provider spending controls first. Searches are limited
 to three per account and twelve total per minute per API process.
-The app shows up to ten in-budget listings from a single search response.
-It does not continuously search every store. Open the listing and use
-the retailer's final product URL for monitoring.
+The app shows the ten closest offers and includes the nearest on each side
+if either would otherwise be missing. A merchant URL prefills the watch.
+For a Google Shopping link, open the offer and paste the final store URL.
+Only confirmed watches run scheduled checks.
+
+Migration 0006 adds account-specific price graphs. Direct comparisons,
+shopping results and scheduled product checks save up to 60 readings per
+listing and currency. The first price is a single point. Use the slider
+to inspect dates and prices. Direct listings use the exact store URL.
+Shopping pages use the seller and product ID or title, so their history
+is separate from a later direct watch. Prices exclude checkout adjustments.
+Price history belongs to the account and can outlive a deleted watch.
 
 ## Create a watch
 

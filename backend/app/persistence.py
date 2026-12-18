@@ -20,6 +20,7 @@ from app.models import (
     WatchState,
 )
 from app.monitor import Decision, Monitor, Snapshot
+from app.prices import direct_offer, record_price
 from app.schemas.observation import CheckResult, FailedCheck, Observation
 
 _condition = TypeAdapter(Condition)
@@ -99,6 +100,19 @@ def process_check(db: Session, watch_id: UUID, check: CheckResult) -> Decision:
     state.last_processed_observation_id = _record_observation(db, check)
     state.check_count += 1
     if isinstance(check, Observation):
+        if (
+            watch.condition_json["kind"] in {"numeric_threshold", "stock"}
+            and len(check.items) == 1
+        ):
+            item = check.items[0]
+            if item.currency and item.value is not None and item.value > 0:
+                record_price(
+                    db,
+                    watch.user_id,
+                    item.currency,
+                    direct_offer(source.canonical_url, item),
+                    check.fetched_at,
+                )
         state.baseline = monitor.snapshot().model_dump(mode="json")
         if Outcome.MATCH in decision.outcomes:
             state.last_match = True
