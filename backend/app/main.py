@@ -22,20 +22,21 @@ app.include_router(searches_router)
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     # Validation errors must not echo passwords or verification codes.
-    if request.url.path.startswith("/channels"):
+    path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))
+    if path.startswith("/channels"):
         return JSONResponse(
             status_code=422, content={"detail": "Invalid channel request"}
         )
-    if request.url.path.startswith("/websites"):
+    if path.startswith("/websites"):
         return JSONResponse(
             status_code=422,
             content={
                 "detail": "Check the URL, monitoring permission and rule settings."
             },
         )
-    if request.url.path.startswith("/auth/"):
+    if path.startswith("/auth/"):
         message = "Provide a valid email and password"
-        if request.url.path.rstrip("/") == "/auth/register":
+        if path.rstrip("/") == "/auth/register":
             message = "Provide a valid email and a password of 8 to 20 characters"
         return JSONResponse(status_code=422, content={"detail": message})
     return await request_validation_exception_handler(request, exc)

@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     postgres_host: str = "127.0.0.1"
     postgres_db: str
     postgres_password: SecretStr = Field(min_length=1)
+    postgres_cloud: bool = False
     postgres_port: int = Field(default=5433, ge=1, le=65535)
     telegram_bot_username: str | None = Field(
         default=None, pattern=r"^[A-Za-z0-9_]{5,32}$"
