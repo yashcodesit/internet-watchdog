@@ -1,6 +1,10 @@
 {
   "framework": null,
   "regions": ["bom1"],
+  "redirects": [
+    { "source": "/", "has": [{ "type": "cookie", "key": "__Host-watchdog" }], "destination": "/app.html", "permanent": false },
+    { "source": "/index.html", "has": [{ "type": "cookie", "key": "__Host-watchdog" }], "destination": "/app.html", "permanent": false }
+  ],
   "functions": {
     "api/index.py": { "maxDuration": 60, "includeFiles": "app/**" }
   },

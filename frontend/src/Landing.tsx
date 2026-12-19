@@ -20,18 +20,18 @@ const questions = [
   ["Where can I see what changed?", "Open Monitors in your dashboard and select a page. The first successful check sets a baseline. Later checks compare against it and record matching changes in the event history."],
 ]
 
-export function Landing({signedIn = false}:{signedIn?:boolean}) {
+export function Landing() {
   const [index,select] = useState(0)
   const sample=examples[index]
   const Icon=sample.icon
-  const start=()=>{ location.hash=signedIn?"dashboard":"register" }
+  const start=()=>{ location.hash="register" }
   return <div className="shore">
     <header><nav className="bounds" aria-label="Main">
       <a className="brand" href="#home"><Radar size={33} aria-hidden/>Internet Watchdog</a>
       <div className="links"><a href="#features">Features</a><a href="#how">How it works</a><a href="#faq">FAQ</a></div>
       <div className="actions">
-        {!signedIn && <button onClick={()=>{location.hash="login"}}>Sign in</button>}
-        <button className="go" onClick={start}>{signedIn?"Dashboard":"Create account"}<ArrowRight size={16}/></button>
+        <button onClick={()=>{location.hash="login"}}>Sign in</button>
+        <button className="go" onClick={start}>{"Create account"}<ArrowRight size={16}/></button>
       </div>
     </nav></header>
     <main>
@@ -42,7 +42,7 @@ export function Landing({signedIn = false}:{signedIn?:boolean}) {
             <h1>Know when<br/>the web <em>changes.</em></h1>
             <p>Track website updates, price drops and restocks. See exactly what changed without refreshing the page yourself.</p>
             <div className="actions">
-              <button className="go" onClick={()=>{location.hash=signedIn?"dashboard":"login"}}>{signedIn?"Open dashboard":"Get started"}<ArrowRight size={19}/></button>
+              <button className="go" onClick={()=>{location.hash="login"}}>{"Get started"}<ArrowRight size={19}/></button>
               <a href="#how">How it works<ChevronDown size={17}/></a>
             </div>
           </div>
@@ -76,6 +76,6 @@ export function Landing({signedIn = false}:{signedIn?:boolean}) {
         <div>{questions.map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={20}/></summary><p>{a}</p></details>)}</div>
       </section>
     </main>
-    <footer><div className="bounds"><a className="brand" href="#home"><Radar size={28}/>Internet Watchdog</a><button onClick={start}>{signedIn?"Dashboard":"Start monitoring"}<ArrowRight size={17}/></button></div></footer>
+    <footer><div className="bounds"><a className="brand" href="#home"><Radar size={28}/>Internet Watchdog</a><button onClick={start}>{"Start monitoring"}<ArrowRight size={17}/></button></div></footer>
   </div>
 }

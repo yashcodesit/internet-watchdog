@@ -18,7 +18,13 @@
 	}
 	handle {
 		root * /srv
-		try_files {path} /index.html
+		@session {
+			path / /index.html
+			header_regexp Cookie "(^|; *)__Host-watchdog="
+		}
+		rewrite @session /app.html
+		header Vary Cookie
+		try_files {path} /app.html
 		file_server
 	}
 }

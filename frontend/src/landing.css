@@ -1,3 +1,5 @@
+/* The static preview is for readers without scripting. React checks the session first. */
+@media (scripting: enabled) { .guest-preview { display:none } }
 .shore { background:white; color:#0a303b; --sea:#006e60; }
 .shore .bounds { width:min(86%,1260px); margin:auto }
 .shore nav,.shore footer .bounds,.shore .actions,.shore .links,.shore .actions a,.switcher,.switcher span,.switcher div,.prices,.shore summary { display:flex; align-items:center }
