@@ -5,6 +5,8 @@
 !backend/uv.lock
 !backend/alembic.ini
 !frontend/src/**
+!frontend/prerender.mjs
+!frontend/public/**
 !frontend/package*.json
 !frontend/vite.config.ts
 !frontend/index.html

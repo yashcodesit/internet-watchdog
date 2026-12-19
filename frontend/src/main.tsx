@@ -7,6 +7,9 @@ import { Dashboard } from "./Dashboard"
 import { Landing } from "./Landing"
 import "./style.css"
 import "./design.css"
+import "./landing.css"
+
+const homeTitle = document.title
 
 function Brand() {
   return <button className="brand" onClick={()=>{location.hash="home"}} aria-label="Internet Watchdog home"><Radar size={32} aria-hidden />Internet Watchdog</button>
@@ -117,25 +120,27 @@ function App() {
   useEffect(() => {
     function navigate() {
       setPage(location.hash.slice(1))
-      window.scrollTo(0,0)
+      if (!["features","how","faq"].includes(location.hash.slice(1))) window.scrollTo(0,0)
     }
     window.addEventListener("hashchange",navigate)
     api<Account>("/auth/me").then(setUser).catch(err => {
       if(err.status===401) setUser(null)
-      else signedOut(err.message)
+      else if (location.hash && !["#home","#features","#how","#faq"].includes(location.hash)) signedOut(err.message)
+      else setUser(null)
     })
     return ()=>window.removeEventListener("hashchange",navigate)
   }, [signedOut])
 
   const view = page==="monitors" || page==="searches" ? page : "dashboard"
-  const home = page==="home" || (!user && !page)
+  const home = ["home","features","how","faq"].includes(page) || (!user && !page)
   useEffect(()=>{
     const title = home ? "Home" : user ? {dashboard:"Dashboard",monitors:"Monitors",searches:"Search history"}[view]
       : page==="register" ? "Create account" : "Sign in"
-    document.title=title+" · Internet Watchdog"
+    document.title=home ? homeTitle : title+" · Internet Watchdog"
+    if (home && page) document.getElementById(page)?.scrollIntoView()
   },[page,home,user,view])
+  if (home) return <Landing signedIn={!!user}/>
   if (user === undefined) return <main className="loading" role="status">Checking your session…</main>
-  if (home) return <Landing brand={<Brand/>} signedIn={!!user}/>
   if (!user) return <Access register={page==="register"} onLogin={account=>{
     setUser(account)
     setNotice("")

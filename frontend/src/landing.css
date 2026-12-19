@@ -1,0 +1,98 @@
+.shore { background:white; color:#0a303b; --sea:#006e60; }
+.shore .bounds { width:min(86%,1260px); margin:auto }
+.shore nav,.shore footer .bounds,.shore .actions,.shore .links,.shore .actions a,.switcher,.switcher span,.switcher div,.prices,.shore summary { display:flex; align-items:center }
+.shore nav,.shore footer .bounds,.switcher,.shore summary { justify-content:space-between }
+.shore nav { height:82px; gap:22px; font-size:14px; font-weight:700 }
+.shore .brand { gap:8px; font-size:21px }
+.shore .links { gap:36px }
+.shore .actions { gap:28px }
+.shore .actions a { gap:7px; font-weight:750 }
+.shore a:hover,.shore button:hover { color:var(--sea) }
+.shore .go { background:var(--sea); color:white; padding:12px 19px; border-radius:11px; box-shadow:0 3px 5px #06372f12 }
+.shore .go:hover { background:#00574d; color:white }
+.panorama { background:#fbfaf5 url("/lighthouse.webp") right center/100% 100% no-repeat }
+.shore .intro { min-height:clamp(536px,42vw,720px); display:flex; align-items:center; justify-content:space-between; padding-block:56px; gap:16px }
+.eyebrow { display:flex; align-items:center; gap:12px; font-weight:800; font-size:12px; letter-spacing:.13em; text-transform:uppercase; color:var(--sea) }
+.eyebrow span { width:8px; height:8px; background:#009a7c; border-radius:50%; box-shadow:0 0 0 5px #009a7c1c; margin-left:4px }
+.shore h1 { font-size:clamp(52px,5.65vw,85px); line-height:1.07; letter-spacing:-.064em; margin:24px 0 22px }
+.shore em { font:italic 1.12em/.95 Georgia,serif; color:var(--sea); letter-spacing:-.06em }
+.shore .copy p { font-size:clamp(17px,1.34vw,20px); max-width:25em; line-height:1.65; color:#405c62 }
+.shore .copy .actions { margin-top:32px; font-size:15px }
+.shore .copy .go { padding:16px 25px; gap:18px; font-size:16px }
+.shore .preview { align-self:end; width:min(100%,356px); flex-shrink:0; padding:16px 20px 19px; background:#fffffff7; border-radius:19px; box-shadow:0 14px 45px #063e4640; margin-right:7%; backdrop-filter:blur(10px) }
+.switcher { border-bottom:1px solid #dde9e4; padding-bottom:11px; font-size:12px; font-weight:750 }
+.switcher span { gap:6px }
+.switcher button { padding:7px 9px; font-size:12px; border-radius:8px; color:#50666d }
+.switcher button[aria-pressed=true],.switcher button:hover { color:#046452; background:#daf5eb }
+.shore .report { display:flex; gap:15px; margin-top:15px }
+.shore .report>svg,.shore article>svg { padding:11px; color:var(--sea); background:#dff6ee; border-radius:14px }
+.shore .report h2 { font-size:16px; letter-spacing:-.025em }
+.shore .report p { font-size:13px }
+.prices { gap:10px; color:#63777b; margin:3px 0 }
+.prices strong { font-size:21px; color:var(--sea); font-weight:800 }
+.shore .trio { display:grid; grid-template-columns:repeat(3,1fr); gap:5%; padding-block:60px }
+.shore article { display:flex; gap:18px }
+.shore article:nth-child(2)>svg { color:#955315; background:#fff0d8 }
+.shore article:last-child>svg { color:#355c9a; background:#e7efff }
+.shore article h2,.shore li b { font-size:19px; letter-spacing:-.03em }
+.shore article p,.shore .split p { font-size:15px; line-height:1.7; margin-top:9px }
+.shore #how { background:#eff8f5 }
+.shore .split { display:grid; grid-template-columns:2fr 3fr; gap:10%; padding-block:84px }
+.shore .split h2 { font-size:clamp(32px,3.3vw,46px); letter-spacing:-.055em }
+.shore ol { counter-reset:step }
+.shore li { position:relative; padding-left:56px; counter-increment:step }
+.shore li+li { margin-top:28px }
+.shore li:before { content:counter(step); position:absolute; left:0; display:grid; place-items:center; background:white; width:38px; height:38px; border-radius:50%; color:var(--sea); font-weight:800 }
+.shore details { padding-block:18px; border-bottom:1px solid #dce6e5 }
+.shore summary { cursor:pointer; font-weight:750; gap:15px }
+.shore details[open] svg { transform:rotate(180deg) }
+.shore footer { border-top:1px solid #dce6e5; padding-block:32px }
+.shore footer button { color:var(--sea) }
+@media(max-width:1100px){
+ .shore .bounds { width:91% }
+ .shore .preview { margin-right:0; width:322px; padding:14px }
+ .shore .trio { gap:28px }
+ .shore article { display:block }
+ .shore article h2 { margin-top:16px }
+ .shore .links { gap:18px }
+ .shore .intro { padding-block:40px }
+ .shore .copy p { max-width:22em }
+}
+@media(max-width:900px){
+ .shore .links { display:none }
+ .shore .intro { flex-direction:column; align-items:start; gap:168px; padding-block:48px 26px }
+ .panorama { background:linear-gradient(#fbfaf5 0%,transparent 20%) bottom/100% 390px no-repeat,url("/lighthouse.webp") right bottom/auto 390px no-repeat,#fbfaf5 }
+ .shore .copy p { max-width:26em }
+ .shore .preview { align-self:start }
+ .shore .split { gap:30px; padding-block:52px; grid-template-columns:1fr }
+}
+@media(max-width:680px){
+ .shore .bounds { width:89% }
+ .shore nav { height:68px; font-size:14px; gap:8px }
+ .shore .brand { font-size:17px; gap:5px }
+ .shore .brand svg { width:26px }
+ .shore nav .go:not(:only-child) { display:none }
+ .shore nav .go { padding:8px 10px; font-size:12px }
+ .shore nav .go svg { display:none }
+ .eyebrow { font-size:10px }
+ .shore h1 { font-size:clamp(34px,10.7vw,58px); margin:18px 0 }
+ .shore .copy p { font-size:16px }
+ .shore .copy .actions { gap:18px; font-size:13px; margin-top:22px; flex-wrap:wrap }
+ .shore .copy .go { padding:13px 16px; font-size:14px; gap:8px }
+ .shore .intro { padding-block:36px 20px; gap:190px }
+ .panorama { background-position:center bottom,82% bottom; background-size:100% 360px,auto 360px }
+ .shore .preview { width:min(100%,348px); align-self:center }
+ .switcher button { padding:7px 6px; font-size:11px }
+ .switcher span { font-size:11px }
+ .shore .trio { grid-template-columns:1fr; padding-block:38px }
+ .shore article { display:flex; gap:14px }
+ .shore article h2 { margin:0 }
+ .shore article p { margin-top:6px }
+ .shore footer .bounds { flex-wrap:wrap; gap:22px; font-size:14px }
+}
+@media(max-width:365px){
+ .switcher span svg { display:none }
+ .shore .report { gap:8px }
+ .shore .report p { font-size:12px }
+ .shore .copy .actions { gap:10px }
+}
