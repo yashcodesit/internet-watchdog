@@ -58,7 +58,7 @@ def croma_json(raw: str):
     return obj
 
 
-def _product(soup: BeautifulSoup, croma=False) -> dict:
+def product_schema(soup: BeautifulSoup, croma=False) -> dict:
     """Only accept a single unambiguous Product with one direct Schema.org Offer."""
     products = []
     for script in soup.find_all("script", type="application/ld+json"):
@@ -86,6 +86,14 @@ def _product(soup: BeautifulSoup, croma=False) -> dict:
         offer = offer[0]
     if not isinstance(offer, dict) or offer.get("@type") != "Offer":
         return {}
+    return {"name": products[0].get("name"), "offers": offer}
+
+
+def _product(soup: BeautifulSoup, croma=False) -> dict:
+    row = product_schema(soup, croma)
+    if not row:
+        return {}
+    offer = row["offers"]
     facts = {}
     stock = str(offer.get("availability", "")).replace("http://", "https://")
     if stock in ("https://schema.org/InStock", "https://schema.org/OutOfStock"):

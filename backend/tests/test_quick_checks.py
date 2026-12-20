@@ -468,3 +468,105 @@ async def test_catalogue_outage_uses_only_same_account_listing_links(monkeypatch
             assert await source(client, "Nike running shoes", "owner") == [result]
             assert not await source(client, "Nike running shoes", "another")
             assert not await source(client, "Travel bag", "owner")
+
+
+async def test_public_pages_only_skips_apis_and_saved_offers(client, monkeypatch):
+    from app import store_search as stores
+
+    await login(client)
+    monkeypatch.setattr(stores, "amazon_enabled", lambda: True)
+    monkeypatch.setattr(quick_checks, "search_stores", stores.search_stores)
+    seen = []
+
+    async def fake_page(client, *args):
+        seen.append(args[0])
+        return []
+
+    async def forbidden(*args):
+        pytest.fail("External shopping API invoked")
+
+    monkeypatch.setattr(stores, "marketplace", fake_page)
+    monkeypatch.setattr(stores, "public_amazon", fake_page)
+    monkeypatch.setattr(stores, "flipkart", fake_page)
+    monkeypatch.setattr(stores, "read_store", forbidden)
+    monkeypatch.setattr(stores, "amazon", forbidden)
+    query = dict(product="Laptop", budget=1000, currency="INR", public_only=True)
+    response = await client.post("/shopping/search", headers=HEADER, json=query)
+    assert response.status_code == 200
+    assert len(seen) == response.json()["stores_total"] == 4
+    assert not response.json()["amazon_enabled"]
+    assert not response.json()["offers"]
+    response = await client.post(
+        "/shopping/search", headers=HEADER, json=query | {"currency": "USD"}
+    )
+    assert response.status_code == 422
+
+
+async def test_search_keeps_fast_sources(monkeypatch):
+    import asyncio
+
+    from app import store_search as stores
+
+    async def slow(*args):
+        await asyncio.sleep(10)
+
+    async def fast(*args):
+        return [{"price": "100"}]
+
+    monkeypatch.setattr(stores, "SEARCH_TIMEOUT", 0.05)
+    monkeypatch.setattr(stores, "marketplace", slow)
+    monkeypatch.setattr(stores, "flipkart", fast)
+    monkeypatch.setattr(stores, "public_amazon", slow)
+    assert await stores.search_stores("laptop", public_only=True) == (
+        [{"price": "100"}],
+        1,
+    )
+
+
+async def test_product_identity_and_structured_offers():
+    import json
+
+    from app.store_search import DifferentProduct, flipkart_price, matches, shortlist
+
+    assert matches("Logitech M170", "Logitech M 170 mouse")
+    assert not matches("Logitech M170", "Logitech M170 Set of 2")
+    assert matches("Logitech M170 pack of 2", "Logitech M170 pack 2")
+    assert matches("S25+", "Samsung S25 Plus")
+    assert not matches("Galaxy S 25", "Galaxy S25+")
+    assert not matches("iPhone16", "iPhone 16 Pro")
+    assert not matches("Pixel 9", "Pixel 9 Pro")
+    assert matches("Grey wireless headphones", "Wireless headphone gray")
+    assert matches("1.5 litre bottle", "Bottle 1.5L")
+    assert not matches("1.5 litre bottle", "Bottle 15L")
+    assert not matches("Kindle cover", "Used Kindle cover")
+    assert shortlist(
+        "Phone",
+        {"a": "Phone 128GB black", "b": "Phone 128GB red", "c": "Phone 256GB"},
+        2,
+    ) == ["c", "b"]
+    offer = dict(
+        price=100,
+        priceCurrency="INR",
+        availability="https://schema.org/InStock",
+        **{"@type": "Offer"},
+    )
+
+    def read(name, offers):
+        payload = {"@graph": [{"@type": "Product", "name": name, "offers": offers}]}
+        return flipkart_price(
+            '<script type="application/ld+json">' + json.dumps(payload) + "</script>",
+            "Logitech M170",
+            "https://www.flipkart.com/item",
+        )
+
+    assert read("Logitech M170", [offer])["price"] == "100"
+    assert read("Logitech M170", [offer, offer]) is None
+    assert (
+        read(
+            "Logitech M170",
+            offer | {"itemCondition": "https://schema.org/UsedCondition"},
+        )
+        is None
+    )
+    with pytest.raises(DifferentProduct):
+        read("MURTHY M171", offer)

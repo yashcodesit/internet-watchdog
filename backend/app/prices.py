@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.models import PriceSeries
+from app.store_search import matches
 
 
 def listing_key(offer):
@@ -95,14 +96,10 @@ def catalog(db, owner, query, fresh):
         offer = found[key]
         offer["history"] = record_price(db, owner, query.currency, offer)
 
-    if found:
+    if found or query.public_only:
         db.commit()
         return ranked(found.values(), query.budget)
 
-    def tokens(text):
-        return set(re.findall(r"[a-z]+|[0-9]+|[^\W\d_a-z]+", text.casefold()))
-
-    terms = tokens(query.product)
     rows = db.scalars(
         select(PriceSeries)
         .where(PriceSeries.user_id == owner, PriceSeries.currency == query.currency)
@@ -113,8 +110,7 @@ def catalog(db, owner, query, fresh):
         if (
             (query.currency == "INR" and re.search(r"amazon|flipkart", row.store, re.I))
             or row.listing in found
-            or not terms
-            or not terms <= tokens(row.title + " " + row.store)
+            or not matches(query.product, row.title)
         ):
             continue
         found[row.listing] = dict(

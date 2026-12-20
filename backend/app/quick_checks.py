@@ -36,7 +36,7 @@ from app.monitor import Snapshot
 from app.prices import catalog, direct_offer, ranked, record_price
 from app.schemas.observation import CheckContext, FailedCheck, Item, Text
 from app.security.passwords import AttemptLimiter
-from app.store_search import STORES, amazon_enabled, search_stores
+from app.store_search import STORES, amazon_enabled, matches, search_stores
 from app.watches import (
     OwnedWatch,
     WebsiteDraft,
@@ -250,6 +250,7 @@ def inspect_page(draft: PageCheck, user: CurrentUser, db: Database):
 class ShoppingQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
     product: Text = Field(max_length=140)
+    public_only: bool = False
     currency: Literal["INR", "USD", "GBP"]
     budget: Decimal = Field(gt=0, max_digits=15, decimal_places=2)
 
@@ -287,7 +288,11 @@ def offers(data: dict, query: ShoppingQuery) -> list[dict]:
                 continue
         except (ValueError, ArithmeticError, HTTPException):
             continue
-        if isinstance(row.get("title"), str) and isinstance(row.get("source"), str):
+        if (
+            isinstance(row.get("title"), str)
+            and isinstance(row.get("source"), str)
+            and matches(query.product, row["title"])
+        ):
             results.append(
                 {
                     "title": row["title"][:180],
@@ -305,6 +310,11 @@ def offers(data: dict, query: ShoppingQuery) -> list[dict]:
 def shopping(query: ShoppingQuery, user: CurrentUser, db: Database):
     if "://" in query.product:
         raise HTTPException(422, "Use the store link field for URLs.")
+    if query.public_only and query.currency != "INR":
+        raise HTTPException(
+            422,
+            "Public page search currently supports INR. Compare store links for other currencies.",
+        )
     key = settings.serpapi_key
     owner = user.id
     has_key = bool(key and key.get_secret_value())
@@ -314,14 +324,16 @@ def shopping(query: ShoppingQuery, user: CurrentUser, db: Database):
         raise HTTPException(429, "Search limit reached.")
     db.rollback()
     if query.currency == "INR":
-        fresh, checked = asyncio.run(search_stores(query.product, owner))
+        fresh, checked = asyncio.run(
+            search_stores(query.product, owner, public_only=query.public_only)
+        )
         return {
             "configured": True,
             "unavailable": not checked,
             "stores_checked": checked,
-            "stores_total": len(STORES) + 4,
+            "stores_total": 4 if query.public_only else len(STORES) + 4,
             "product_links": [o for o in fresh if o["price"] is None],
-            "amazon_enabled": amazon_enabled(),
+            "amazon_enabled": not query.public_only and amazon_enabled(),
             "offers": catalog(
                 db, owner, query, [o for o in fresh if o["price"] is not None]
             ),

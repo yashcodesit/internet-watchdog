@@ -24,6 +24,11 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
   const [links,setLinks] = useState(initial.links?.join("\n") ?? "")
   const [budget,setBudget] = useState(initial.budget ?? "")
   const [currency,setCurrency] = useState(initial.currency ?? "INR")
+  const [publicOnly,setPublicOnly] = useState(()=>{
+    try { return localStorage.getItem("publicShopping:"+accountId)==="true" }
+    catch { return false }
+  })
+  const [sort,setSort] = useState("closest")
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState("")
   const [results,setResults] = useState<Result[]>([])
@@ -45,8 +50,10 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
   ].filter(({name})=>![...fresh,...missingPrices].some(o=>o.store===name)) : []
   const firstByStore=new Map<string,typeof offers[number]>()
   for(const offer of fresh) if(!firstByStore.has(offer.store)) firstByStore.set(offer.store,offer)
-  const ordered=search?.stores_total && fresh.length
-    ? [...firstByStore.values(),...fresh.filter(o=>firstByStore.get(o.store)!==o)] : offers
+  const ordered=sort==="lowest" ? [...offers].sort((a,b)=>Number(a.price)-Number(b.price))
+    : sort==="budget" ? offers.filter(o=>Number(o.price)<=Number(budget))
+    : search?.stores_total && fresh.length
+      ? [...firstByStore.values(),...fresh.filter(o=>firstByStore.get(o.store)!==o)] : offers
   function comparison(price:string) {
     const delta = Math.round(Number(price)*100) - Math.round(Number(budget)*100)
     if (delta === 0) return "Exact price"
@@ -103,7 +110,8 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
       const current = await api<Account>("/auth/me")
       if (current.id !== accountId) return signedOut("Account changed. Sign in again.")
       if (byName) {
-        setSearch(await api<Shopping>("/shopping/search",{product:query.trim(),currency,budget}))
+        const mode = currency==="INR" && publicOnly ? {public_only:true} : {}
+        setSearch(await api<Shopping>("/shopping/search",{product:query.trim(),currency,budget,...mode}))
         remember()
       } else {
         const rows = await Promise.all(urls.map(async (url):Promise<Result> => {
@@ -152,6 +160,15 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
               <option>INR</option><option>USD</option><option>GBP</option>
             </select>
           </div>
+          {byName && currency==="INR" && <>
+            <label className="repeat"><input type="checkbox" checked={publicOnly} onChange={e=>{
+              const checked=e.target.checked
+              setPublicOnly(checked)
+              try { localStorage.setItem("publicShopping:"+accountId,String(checked)) }
+              catch { /* The choice still applies to the current search. */ }
+            }}/>Public pages only</label>
+            <small>{publicOnly ? "Read Amazon India, Flipkart, Croma and Smartprix pages. Skip shopping APIs and saved offers." : "Include public pages and store catalogues for wider coverage."}</small>
+          </>}
           <label htmlFor="quick-links">Or compare store links</label>
           <textarea id="quick-links" rows={2} value={links} placeholder="Paste up to five product URLs, one per line" onChange={e => {setLinks(e.target.value); setPermission(false)}}/>
           <small>{byName ? (currency==="INR" ? "Search by product, brand or model. Include the size, colour or capacity for a closer match." : "Search available shopping listings and saved prices.")
@@ -168,7 +185,13 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
         <strong>{fresh.length ? (firstByStore.size+" "+(firstByStore.size===1?"store":"stores")+" · "+query.trim()) : "Store prices"}</strong>
         {search.configured && <button type="button" disabled={busy} onClick={()=>submit()}>Refresh prices</button>}
       </div>}
-      {search && search.stores_total && <small>{search.stores_checked} of {search.stores_total} catalogues responded. {fresh.length ? "Closest price per store first. Confirm the variant and final price at checkout." : ""}</small>}
+      {!!search?.stores_total && <small>{search.stores_checked} of {search.stores_total} sources checked. {fresh.length ? "Confirm the variant and final price at checkout." : ""}</small>}
+      {offers.length>0 && <select aria-label="Order or filter prices" value={sort} onChange={e=>setSort(e.target.value)}>
+        <option value="closest">{search?.stores_total ? "Closest to budget per store" : "Closest to budget"}</option>
+        <option value="lowest">Lowest price first</option>
+        <option value="budget">Within budget only</option>
+      </select>}
+      {offers.length>0 && ordered.length===0 && <p>All matches are above budget. Choose another sort to see them and set up a watch.</p>}
       {[...new Set(missingPrices.map(item=>item.store))].map(store=><section key={store} className="amazon-links">
         <strong>{store} · Price unavailable</strong>
         {missingPrices.filter(link=>link.store===store).map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.title} <ArrowUpRight size={15}/></a>)}
