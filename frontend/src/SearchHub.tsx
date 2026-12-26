@@ -3,7 +3,7 @@ import { ArrowUpRight, Camera, Globe2, History, Image, ShoppingBag, X } from "lu
 import { api } from "./api"
 
 export const modes = {
-  keyword: {name:"Website", label:"Keyword", detail:"Check a page for a phrase", icon:Globe2},
+  keyword: {name:"Website", label:"Website", detail:"Check a whole page or a keyword", icon:Globe2},
   product: {name:"Shopping", label:"Product price", detail:"Compare prices and offers", icon:ShoppingBag},
   image: {name:"Image search", label:"Image", detail:"Find pictures or similar images", icon:Image},
   visual: {name:"Shop by image", label:"Shop by image", detail:"Find products from a photo", icon:Camera},

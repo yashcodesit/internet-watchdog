@@ -285,8 +285,14 @@ async def test_marketplace_price_sources():
     def read(markup, query="Samsung S24"):
         return parse_prices(SMART, SMART + "/mobiles/samsung-s24", query, markup)
 
-    assert not read(html)
-    assert not read(html.replace("amazon", "flipkart"))
+    for store in ("Amazon", "Flipkart"):
+        (quote,) = read(html.replace("amazon", store.lower()), "Samsung S24 256GB")
+        assert quote["store"] == store and quote["price"] == "57999"
+        assert quote["via"] == "Smartprix" and not quote["direct"]
+        assert quote["url"].startswith("https://l.smartprix.com/l?")
+    assert not read(html.replace("amazon", "fake-amazon"))
+    assert not read(html.replace("S24", "S24 Edge"))
+    assert not read(html.replace("S24", "S24 Slim"))
     html = html.replace("amazon", "other")
     assert read(html)[0]["price"] == "57999"
     assert not read(html, "Samsung S24 128GB")
@@ -534,6 +540,7 @@ async def test_product_identity_and_structured_offers():
     assert matches("S25+", "Samsung S25 Plus")
     assert not matches("Galaxy S 25", "Galaxy S25+")
     assert not matches("iPhone16", "iPhone 16 Pro")
+    assert not matches("iPhone 16 128GB", "iPhone 16e 128GB")
     assert not matches("Pixel 9", "Pixel 9 Pro")
     assert matches("Grey wireless headphones", "Wireless headphone gray")
     assert matches("1.5 litre bottle", "Bottle 1.5L")
@@ -570,3 +577,81 @@ async def test_product_identity_and_structured_offers():
     )
     with pytest.raises(DifferentProduct):
         read("MURTHY M171", offer)
+
+
+async def test_whole_page_check_without_creating_monitor(client, db, monkeypatch):
+    await login(client)
+    monkeypatch.setattr(quick_checks, "check_robots", AsyncMock())
+    monkeypatch.setattr(
+        quick_checks,
+        "fetch",
+        AsyncMock(
+            side_effect=[
+                Document(
+                    URL,
+                    b'<title>Admissions</title><body><p>Open now</p><a href="/results">Results</a></body>',
+                ),
+                Document(URL, b'{"seats": 24, "password":"do-not-display"}'),
+                Document(URL, b'<html><body><div id="root"></div></body></html>'),
+            ]
+        ),
+    )
+
+    async def check(host):
+        return await client.post(
+            "/websites/check",
+            headers=HEADER,
+            json={
+                "url": f"https://{host}.example/",
+                "authorized": True,
+                "condition": {"kind": "text_changed", "include_product": True},
+            },
+        )
+
+    page = await check("campus")
+    assert page.status_code == 200
+    assert page.json()["report"]["status"] == "baseline"
+    assert "Link count" in page.text and "Open now" in page.text
+    data = await check("data")
+    assert (
+        "Seats" in data.text and "24" in data.text and "do-not-display" not in data.text
+    )
+    empty = await check("empty")
+    assert empty.status_code == 422 and "JavaScript" in empty.text
+    assert db.scalar(select(Watch)) is None
+
+
+async def test_current_search_cards_only_when_no_product_response():
+    from app import store_search as stores
+
+    search = """<div data-id="ACCEMV5E7PZZHR52">
+        <a title="Logitech M170" href="/logitech-m170/p/itm123?pid=ACCEMV5E7PZZHR52"></a>
+        <div class="hZ3P6w">₹749</div><del>₹890</del><div>₹50 cashback</div></div>"""
+    amz = """<div data-asin="B123456789" data-component-type="s-search-result">
+        <a href="/dp/B123456789"><h2>Logitech M170</h2></a>
+        <span class="a-price"><span class="a-offscreen">₹1,299</span></span>
+        <span class="a-price a-text-price"><span class="a-offscreen">₹1,500</span></span></div>"""
+
+    def respond(request):
+        if request.url.path in ("/search", "/s"):
+            return httpx.Response(
+                200, text=search if request.url.path == "/search" else amz
+            )
+        return httpx.Response(503)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        (fk,) = await stores.flipkart(client, "Logitech M170")
+        assert (
+            fk["price"] == "749"
+            and fk["via"] == "Flipkart search"
+            and fk["in_stock"] is None
+        )
+        assert fk["url"].endswith("?pid=ACCEMV5E7PZZHR52")
+        (amazon,) = await stores.public_amazon(client, "Logitech M170")
+        assert amazon["price"] == "1299" and amazon["via"] == "Amazon search"
+        search = search.replace("?pid=ACC", "?pid=BAD")
+        amz = amz.replace("₹1,299", "₹1,299 per month")
+        assert (await stores.flipkart(client, "Logitech M170"))[0]["price"] is None
+        assert (await stores.public_amazon(client, "Logitech M170"))[0]["price"] is None
+        search = search.replace("?pid=BAD", "?pid=ACC").replace("cashback", "Sold out")
+        assert (await stores.flipkart(client, "Logitech M170"))[0]["price"] is None

@@ -14,6 +14,7 @@ from heapq import nsmallest
 from threading import Lock
 from time import monotonic
 from unicodedata import normalize
+from urllib.parse import parse_qs
 
 import httpx
 from bs4 import BeautifulSoup, SoupStrainer
@@ -171,8 +172,22 @@ def matches(product, title, *, wanted=None):
         r"\b[samf]\d{2}\b|\b(?:iphone|pixel|oneplus|redmi note)\s*\d+",
         normalized(product),
     ):
-        for name in ("ultra", "plus", "fe", "pro", "max", "mini"):
+        for name in (
+            "ultra",
+            "plus",
+            "fe",
+            "pro",
+            "max",
+            "mini",
+            "edge",
+            "slim",
+            "lite",
+        ):
             if (name in actual) != (name in wanted):
+                return False
+        # A numeric token alone can also match the numeric part of "16e".
+        for model in re.findall(r"\b(?:iphone|pixel)\s*(\d+)\b", normalized(product)):
+            if model not in actual:
                 return False
     return True
 
@@ -421,8 +436,14 @@ def parse_prices(base, url, product, data):
         ) or not re.fullmatch(r"₹\s*[1-9]\d{0,11}", raw):
             continue
         name = logo["alt"].strip().title()
-        if not name or re.search("amazon|flipkart", name, re.I):
+        if not name:
             continue
+        # These are comparison prices, never assign them to a direct SKU.
+        if re.search("amazon|flipkart", name, re.I):
+            merchant = re.fullmatch(r"(Amazon|Flipkart)(?:\.in|\.com)?", name)
+            if not merchant:
+                continue
+            name = merchant[1]
         results.append(
             dict(
                 title=title[:180],
@@ -567,16 +588,41 @@ def schema_offer(soup, store, url, product):
     return result
 
 
+def card_offer(card, selector, store, title, url):
+    """Read one current listing price, separate from product-page confirmation."""
+    if re.search(
+        r"out of stock|sold out|unavailable|currently not available|refurbished|renewed",
+        card.get_text(" ", strip=True),
+        re.I,
+    ):
+        return None
+    prices = card.select(selector)
+    if len(prices) != 1 or prices[0].find_parent(["s", "del", "strike"]):
+        return None
+    label = prices[0].get_text(strip=True)
+    if not re.fullmatch(
+        r"₹\s*(?:[1-9]\d*|[1-9]\d?(?:,\d{2})*,\d{3}|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d{1,2})?",
+        label,
+    ):
+        return None
+    price = label[1:].strip().replace(",", "")
+    offer = direct_offer(store, title, url, price)
+    if offer:
+        offer.update(via=f"{store} search", in_stock=None)
+    return offer
+
+
 async def flipkart(client, product, owner=None):
     query = product
     failures = (httpx.HTTPError, TimeoutError, ValueError, RecursionError)
     found = {}
+    quotes = {}
     try:
         async with asyncio.timeout(7):
             data = await download(
                 client, httpx.URL(FLIPKART + "/search", params={"q": query}), 4_000_000
             )
-        soup = BeautifulSoup(data, "lxml", parse_only=SoupStrainer("a", href=True))
+        soup = BeautifulSoup(data, "lxml")
         for a in soup.select('a[href*="/p/itm"]'):
             path = a["href"].partition("?")[0].removeprefix(FLIPKART)
             if not re.fullmatch(r"/[a-zA-Z0-9_-]+/p/itm[a-zA-Z0-9]+", path):
@@ -585,6 +631,31 @@ async def flipkart(client, product, owner=None):
             name = a.get("title") or (a.img.get("alt") if a.img else None) or slug
             if matches(product, name):
                 found[path] = name[:180]
+                card = a.find_parent(attrs={"data-id": True})
+                pid = card.get("data-id", "") if card else ""
+                if (
+                    card
+                    and re.fullmatch("[A-Z0-9]{8,24}", pid)
+                    and parse_qs(a["href"].partition("?")[2]).get("pid") == [pid]
+                    and matches(product, slug)
+                ):
+                    # The primary price has a separate element from MRP and exchange savings.
+                    quote = card_offer(
+                        card,
+                        ".hZ3P6w",
+                        "Flipkart",
+                        name,
+                        FLIPKART + path + "?pid=" + pid,
+                    )
+                    if quote:
+                        previous = quotes.get(path, quote)
+                        quotes[path] = (
+                            quote
+                            if previous
+                            and previous["url"] == quote["url"]
+                            and previous["price"] == quote["price"]
+                            else None
+                        )
             elif (
                 name != slug
                 and not (tokens(name) & ACCESSORIES)
@@ -610,12 +681,16 @@ async def flipkart(client, product, owner=None):
             offer = flipkart_price(data, product, url)
             if offer:
                 return offer
+            if b"application/ld+json" in data or re.search(
+                rb"out of stock|sold out", data, re.I
+            ):
+                quotes.pop(path, None)
         except DifferentProduct:
             forget(owner, "Flipkart", product, path)
             return None
         except failures:
             pass
-        return dict(
+        return quotes.get(path) or dict(
             store="Flipkart", title=paths[path], url=url, direct=True, price=None
         )
 
@@ -718,7 +793,7 @@ AMAZON_HOME = "https://www.amazon.in"
 ASIN = r"(?:B[A-Z0-9]{9}|\d{9}[\dX])"
 
 
-def amazon_candidates(data, product):
+def amazon_candidates(data, product, quotes=None):
     soup = BeautifulSoup(data, "lxml")
     results = {}
     for card in soup.select("[data-asin]"):
@@ -741,6 +816,24 @@ def amazon_candidates(data, product):
             title = " ".join(label.split())[:180]
             if matches(product, title):
                 results[asin] = title
+                if (
+                    quotes is not None
+                    and card.get("data-component-type") == "s-search-result"
+                ):
+                    quote = card_offer(
+                        card,
+                        ".a-price:not(.a-text-price) > .a-offscreen",
+                        "Amazon",
+                        title,
+                        f"{AMAZON_HOME}/dp/{asin}",
+                    )
+                    if quote:
+                        previous = quotes.get(asin, quote)
+                        quotes[asin] = (
+                            quote
+                            if previous and previous["price"] == quote["price"]
+                            else None
+                        )
                 break
     return results
 
@@ -791,12 +884,13 @@ def amazon_page(data, asin, product):
 async def public_amazon(client, product, owner=None):
     failures = (httpx.HTTPError, TimeoutError, ValueError, RecursionError)
     candidates = {}
+    quotes = {}
     query = product
     try:
         async with asyncio.timeout(5):
             url = httpx.URL(AMAZON_HOME + "/s", params={"k": query})
             data = await download(client, url, 5_000_000)
-            candidates = amazon_candidates(data, product)
+            candidates = amazon_candidates(data, product, quotes)
     except failures:
         pass
     candidates = remembered(owner, "Amazon", product, candidates)
@@ -814,12 +908,16 @@ async def public_amazon(client, product, owner=None):
             offer = amazon_page(data, asin, product)
             if offer:
                 return offer
+            if b"productTitle" in data or re.search(
+                rb"out of stock|unavailable", data, re.I
+            ):
+                quotes.pop(asin, None)
         except DifferentProduct:
             forget(owner, "Amazon", product, asin)
             return None
         except failures:
             pass
-        return dict(
+        return quotes.get(asin) or dict(
             store="Amazon", url=url, title=candidates[asin], direct=True, price=None
         )
 

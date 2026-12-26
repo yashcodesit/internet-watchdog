@@ -5,6 +5,13 @@ public pages, compare prices and review changes in one dashboard.
 
 ## First monitor
 
+Use **New search → Website** to check a public page before creating a
+monitor. Leave the phrase blank, confirm permission and choose **Check
+whole page**. The summary shows the public content that could be read,
+including text, links, images, controls and structured product data when
+available. A direct public JSON endpoint can be checked the same way.
+The preview does not create a watch or change a scheduled baseline.
+
 1. Create an account and choose **New monitor**. Enter a public HTTPS URL
    that you have permission to check. Custom pages support intervals of
    15 minutes or longer.
@@ -22,6 +29,12 @@ Use **Public pages only** with INR to skip third-party shopping APIs and
 saved offers. The app checks Amazon India, Flipkart, Croma and Smartprix.
 Filter by budget or sort by price. Open a listing to buy, or set a watch
 for an above-budget offer. Confirm the variant and checkout price.
+
+Prices can come from a product page, a store's current search listing
+or a comparison service. Search listing prices have unconfirmed stock.
+Smartprix offers are labeled separately and open through the comparison
+service. A price from one source is never assigned to a different
+retailer's direct link. Only priced offers are included in budget sorting.
 
 Public page extraction can miss content loaded by JavaScript or blocked
 by a retailer. A link without a current price is shown separately.

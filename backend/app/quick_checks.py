@@ -12,7 +12,7 @@ from sqlalchemy import func, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.adapters.base import ParseError
-from app.adapters.html import HtmlAdapter
+from app.adapters.html import PublicPageAdapter
 from app.auth import CurrentUser
 from app.changes import describe, page_report
 from app.database import Database, settings
@@ -54,7 +54,9 @@ _limits = AttemptLimiter()
 
 
 class PageCheck(WebsiteDraft):
-    condition: KeywordAppears | NumericThreshold = Field(discriminator="kind")
+    condition: KeywordAppears | NumericThreshold | TextChanged = Field(
+        discriminator="kind"
+    )
     interval_seconds: Literal[900] = 900
 
 
@@ -211,7 +213,7 @@ def inspect_page(draft: PageCheck, user: CurrentUser, db: Database):
 
     try:
         doc = asyncio.run(download())
-        items = HtmlAdapter().parse(doc.body, source_url=HttpUrl(url))
+        items = PublicPageAdapter().parse(doc.body, source_url=HttpUrl(url))
     except FetchError as exc:
         reason = {
             "blocked": "Site access rules prevent this check.",
@@ -222,10 +224,18 @@ def inspect_page(draft: PageCheck, user: CurrentUser, db: Database):
     except (ParseError, ValueError):
         items = ()
     if not items:
-        raise HTTPException(422, "No readable static HTML found.")
+        raise HTTPException(
+            422,
+            "No readable HTML or public JSON found. The page may require JavaScript or sign-in.",
+        )
     item = items[0]
     rule = draft.condition
     result = {"url": url, "title": (item.title or "")[:180]}
+    if isinstance(rule, TextChanged):
+        return result | {
+            "checked_at": datetime.now(UTC),
+            "report": page_report(None, item, Outcome.BASELINE, rule.include_product),
+        }
     if isinstance(rule, KeywordAppears):
         return result | {"matched": contains_keyword(rule, item)}
     if item.value is None:
