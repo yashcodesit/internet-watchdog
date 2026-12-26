@@ -81,7 +81,22 @@ test("register, restore the session and log out through the actual API", async t
   await button("Sign out").click()
   await button("Sign in").waitFor()
   assert.equal((await page.context().cookies()).length, 0)
-  await fill()
+  if (env.WATCHDOG_TEST_MAILPIT === "1") {
+    await button("Forgot password?").click()
+    await page.getByLabel("Email address").fill(email)
+    await button("Send reset code").click()
+    const reset = await inboxMessage(email, "Reset your Internet Watchdog password")
+    await page.getByLabel("Reset code").fill(reset.Text.split(/\r?\n/)[2])
+    const replacement = randomUUID().slice(0, 16)
+    await page.getByLabel("Password", {exact:true}).fill(replacement)
+    await page.getByLabel("Confirm password", {exact:true}).fill(replacement)
+    await button("Reset password").click()
+    await page.getByText(/Password changed/).waitFor()
+    await inboxMessage(email, "password changed")
+    await page.getByLabel("Password", {exact:true}).fill(replacement)
+  } else {
+    await fill()
+  }
   await button("Sign in").click()
   await page.getByText("Keyword “Results declared”").waitFor()
   await button("Details for Keyword “Results declared”").click()

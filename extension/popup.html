@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Internet Watchdog</title>
+<style>
+ body{width:320px;margin:22px;color:#103240;font:15px/1.5 system-ui}
+ strong{color:#007566} h1{font-size:18px} output{font-size:22px;font-weight:700}
+ p{font-size:13px;color:#536974} input,button{box-sizing:border-box;width:100%;padding:11px;border-radius:9px;font:inherit}
+ input{border:1px solid #b5caca;margin:6px 0 14px} button{background:#087569;color:white;border:0;font-weight:600;cursor:pointer}
+</style>
+<strong>Internet Watchdog</strong>
+<h1>Checking the current tab…</h1>
+<output></output>
+<form hidden>
+  <p>Prices reflect the open page. Refresh the store to check for updates. Watchdog will check the product link separately.</p>
+  <label>Desired price in ₹ <input type="number" step=".01" min=".01" max="9999999999999" required></label>
+  <button>Open comparison in Watchdog</button>
+</form>
+<script src="popup.js" type="module"></script>
+</html>

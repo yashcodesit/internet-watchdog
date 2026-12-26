@@ -6,24 +6,31 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+)
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.database import Database
-from app.models import LoginSession, User, Watch
+from app.database import Database, settings
+from app.models import ChannelChallenge, LoginSession, User, Watch
+from app.notifications import smtp
 from app.security.passwords import AttemptLimiter, hash_password, password_matches
 
 SESSION_LIFETIME = timedelta(days=7)
 _attempts = AttemptLimiter()
 
 
-class Credentials(BaseModel):
+class EmailRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: EmailStr
-    # Existing users may have registered under the former 256-character limit.
-    password: SecretStr = Field(min_length=8, max_length=256)
 
     @field_validator("email")
     @classmethod
@@ -31,8 +38,17 @@ class Credentials(BaseModel):
         return value.lower()
 
 
+class Credentials(EmailRequest):
+    # Keep older accounts with longer passwords accessible.
+    password: SecretStr = Field(min_length=8, max_length=256)
+
+
 class Registration(Credentials):
     password: SecretStr = Field(min_length=8, max_length=20)
+
+
+class ResetRequest(Registration):
+    code: SecretStr = Field(min_length=32, max_length=32)
 
 
 class Account(BaseModel):
@@ -147,10 +163,74 @@ def register(credentials: Registration, request: Request, db: Database):
     return account
 
 
+@router.post("/forgot-password", status_code=202)
+def forgot_password(
+    data: EmailRequest, request: Request, db: Database, tasks: BackgroundTasks
+):
+    _throttle(request, data.email)
+    if not smtp.configured(settings):
+        raise HTTPException(503, "Email recovery is unavailable")
+    uid = db.scalar(
+        select(User.id).where(func.lower(User.email) == data.email).with_for_update()
+    )
+    if uid:
+        code = secrets.token_urlsafe(24)
+        fields = dict(
+            code_hash=_digest("reset:" + code),
+            expires_at=func.clock_timestamp() + timedelta(minutes=10),
+        )
+        stmt = insert(ChannelChallenge).values(
+            user_id=uid, channel_type="password_reset", **fields
+        )
+        issued = db.scalar(
+            stmt.on_conflict_do_update(
+                index_elements=["user_id", "channel_type"],
+                set_=fields,
+                where=ChannelChallenge.expires_at
+                <= func.clock_timestamp() + timedelta(minutes=9),
+            ).returning(ChannelChallenge.user_id)
+        )
+        db.commit()
+        if issued:
+            tasks.add_task(smtp.recovery_message, settings, data.email, code)
+    return {"status": "accepted"}
+
+
+@router.post("/reset-password", status_code=204)
+def reset_password(
+    data: ResetRequest, request: Request, db: Database, tasks: BackgroundTasks
+) -> None:
+    _throttle(request, data.email)
+    user = db.scalar(
+        select(User).where(func.lower(User.email) == data.email).with_for_update()
+    )
+    if not user or not db.scalar(
+        delete(ChannelChallenge)
+        .where(
+            ChannelChallenge.user_id == user.id,
+            ChannelChallenge.channel_type == "password_reset",
+            ChannelChallenge.code_hash
+            == _digest("reset:" + data.code.get_secret_value()),
+            ChannelChallenge.expires_at > func.clock_timestamp(),
+        )
+        .returning(ChannelChallenge.user_id)
+    ):
+        raise HTTPException(400, "Invalid or expired reset code. Request a new code.")
+    user.password_hash = hash_password(data.password.get_secret_value())
+    db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
+    db.execute(delete(ChannelChallenge).where(ChannelChallenge.user_id == user.id))
+    db.commit()
+    tasks.add_task(smtp.recovery_message, settings, data.email)
+
+
 @router.post("/login", response_model=Account)
 def login(credentials: Credentials, request: Request, response: Response, db: Database):
     _throttle(request, credentials.email)
-    user = db.scalar(select(User).where(func.lower(User.email) == credentials.email))
+    user = db.scalar(
+        select(User)
+        .where(func.lower(User.email) == credentials.email)
+        .with_for_update()
+    )
     if not password_matches(
         credentials.password.get_secret_value(), user.password_hash if user else None
     ):

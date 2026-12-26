@@ -36,6 +36,10 @@ async def validation_error(request: Request, exc: RequestValidationError):
         )
     if path.startswith("/auth/"):
         message = "Provide a valid email and password"
+        if path.rstrip("/") == "/auth/forgot-password":
+            message = "Provide a valid account email"
+        if path.rstrip("/") == "/auth/reset-password":
+            message = "Check the email, 32-character reset code and 8 to 20 character password."
         if path.rstrip("/") == "/auth/register":
             message = "Provide a valid email and a password of 8 to 20 characters"
         return JSONResponse(status_code=422, content={"detail": message})

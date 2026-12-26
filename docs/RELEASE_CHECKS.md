@@ -22,7 +22,28 @@ The shared-source fixture took 1.178 seconds wall time and 0.594 seconds
 CPU on one run. A second run measured 0.31 MiB of peak traced allocations.
 This is a simulated local workload. It does not measure cloud capacity.
 
+### Recovery and shopping follow-up, 26 December
+
+The local Chrome and Mailpit flow verified a channel, delivered an alert,
+requested a password reset, received a change notice and reopened the
+existing monitor with the replacement password. API tests covered unknown
+accounts, cooldown, invalid and expired codes, reuse, session revocation
+and unconfigured mail. External SMTP delivery is still unverified.
+
+The backend suite passed 273 tests with one optional retailer check skipped.
+The separate live retailer run passed together with the updated authentication
+suite. All 39 browser checks passed including the public image query.
+Extension checks use simulated store markup and a real browser comparison
+form. They do not establish live availability at every store.
+
 ### Production monitoring run
+
+**26 December incident**. A Git deployment at 08:12 UTC served 404s from
+the production alias. Cron continued to run, but the worker could not receive
+its requests. After rollback the health monitor recorded a reading at
+08:24:02 UTC and the homepage at 08:25:00 UTC. The respective gaps of
+26m 03s and 24m exceed the 17-minute gate. Preserve the full scheduled report
+and require a fresh uninterrupted run before signing off reliability.
 
 Two disposable accounts started 15-minute monitors on 26 December. Both
 recorded successful baselines before the release. The health endpoint

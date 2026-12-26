@@ -7,6 +7,12 @@ as the schema owner. Keep the schema outside the public Data API.
 
 ## Release from the repository root
 
+The repository root is not the deployment bundle. The root `vercel.json`
+disables automatic Git builds because they omit the API and built frontend.
+Only deploy the directory produced by `package.py`. Its separate configuration
+mounts the API and applies the security headers. After a rollback, verify the
+production alias points at the intended release before declaring success.
+
 Build the frontend first. Stage a new directory for each release so local
 configuration, backups and development files stay off the server.
 
@@ -50,3 +56,25 @@ Apply it as the scheduler owner only after confirming the domain and Vault key.
 No external provider is enabled in the current release. SMTP requires
 verification and a working STARTTLS sender. Telegram linking requires
 the separate bot listener.
+
+## Email and account recovery
+
+Set `SMTP_HOST`, `SMTP_PORT` (typically 587), `SMTP_FROM`, `SMTP_USERNAME`
+and `SMTP_PASSWORD` in Vercel Production and deploy a fresh staged build.
+Use a verified sender and an authenticated STARTTLS endpoint. Keep credentials
+out of Git and test with an operator-controlled mailbox. Verify the address
+under notification settings, trigger one test alert, and confirm receipt.
+Sign out and select **Forgot password?**. Check the code and confirmation
+messages, the old session's rejection, and sign-in with the new password.
+
+Recovery goes to the account address regardless of alert preferences. Codes
+expire in ten minutes. Wait a minute before requesting a replacement. Only
+the latest code works. Without SMTP the request returns 503 and in-app alerts
+remain available. Recovery messages are sent once. Queued monitor alerts
+have separate retry handling.
+
+The production availability workflow probes the public page, liveness and
+database readiness twice hourly. Enable GitHub Actions failure notifications
+for the repository. The weekly CI restore drill uses synthetic data. Review
+Supabase backup retention and test an actual backup in a separate authorized
+environment before relying on production recovery.

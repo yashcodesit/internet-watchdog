@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Internet Watchdog · Price check",
+  "version": "1.0.0",
+  "description": "Check a product on the active Amazon India, Flipkart or Croma tab and open a price comparison.",
+  "permissions": ["activeTab", "scripting"],
+  "action": {"default_popup": "popup.html"}
+}

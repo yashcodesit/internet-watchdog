@@ -20,6 +20,62 @@ ACCOUNT = {"email": "Reader@example.org", "password": "offline test phrase"}
 COOKIE = "__Host-watchdog"
 
 
+async def test_recovery_requires_email_service(client, monkeypatch):
+    monkeypatch.setattr(auth.smtp, "configured", lambda _: False)
+    result = await client.post(
+        "/auth/forgot-password", headers=HEADER, json={"email": ACCOUNT["email"]}
+    )
+    assert result.status_code == 503
+    assert ACCOUNT["email"] not in result.text
+
+
+async def test_recovery(client, db, monkeypatch):
+    sent = []
+    monkeypatch.setattr(auth.smtp, "configured", lambda _: True)
+    monkeypatch.setattr(auth.smtp, "send", lambda _, message: sent.append(message))
+    await register(client)
+    await login(client)
+
+    async def request(email):
+        return await client.post(
+            "/auth/forgot-password", json={"email": email}, headers=HEADER
+        )
+
+    unknown = await request("other@example.org")
+    assert unknown.status_code == 202 and not sent
+    for _ in range(2):
+        response = await request(ACCOUNT["email"])
+        assert response.status_code == 202 and response.json() == unknown.json()
+    assert len(sent) == 1
+    code = sent[0].get_content().splitlines()[2]
+    challenge = db.scalar(select(auth.ChannelChallenge))
+    assert challenge.code_hash != code and challenge.destination is None
+
+    async def reset(token, password="replacement"):
+        return await client.post(
+            "/auth/reset-password",
+            json=dict(email=ACCOUNT["email"], code=token, password=password),
+            headers=HEADER,
+        )
+
+    invalid = await reset(code, "short")
+    assert invalid.status_code == 422 and code not in invalid.text
+    assert (await reset("a" * 32)).status_code == 400
+    assert (await reset(code)).status_code == 204
+    assert len(sent) == 2
+    assert (await client.get("/auth/me")).status_code == 401
+    assert (await reset(code)).status_code == 400
+    assert (
+        await client.post("/auth/login", json=ACCOUNT, headers=HEADER)
+    ).status_code == 401
+    await login(client, dict(ACCOUNT, password="replacement"))
+    await request(ACCOUNT["email"])
+    expired = db.scalar(select(auth.ChannelChallenge))
+    expired.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    db.commit()
+    assert (await reset(sent[-1].get_content().splitlines()[2])).status_code == 400
+
+
 async def register(client, credentials=ACCOUNT):
     response = await client.post("/auth/register", json=credentials, headers=HEADER)
     assert response.status_code == 201

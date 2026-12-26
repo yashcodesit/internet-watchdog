@@ -9,9 +9,9 @@ import { NotificationSettings } from "./NotificationSettings"
 import { Alerts } from "./Alerts"
 import { RecentSearches, SearchCards, useSearches, type SearchDraft } from "./SearchHub"
 
-type Props = { account: Account; brand: ReactNode; signedOut: (reason?: string) => void; view:"dashboard"|"monitors"|"searches" }
+type Props = { account: Account; brand: ReactNode; signedOut: (reason?: string) => void; view:"dashboard"|"monitors"|"searches"; draft?:SearchDraft }
 
-export function Dashboard({ account, brand, signedOut,view }: Props) {
+export function Dashboard({ account, brand, signedOut,view,draft }: Props) {
   const [data, setData] = useState<{ watches: Watch[]; sources: Source[] }>()
   const [filter, setFilter] = useState("all")
   const [query, setQuery] = useState("")
@@ -29,7 +29,7 @@ export function Dashboard({ account, brand, signedOut,view }: Props) {
   const [busy, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [checking, setChecking] = useState<SearchDraft>()
+  const [checking, setChecking] = useState<SearchDraft | undefined>(draft)
   const searches = useSearches(account.id)
   const refreshSearches = searches.refresh
   const [preset, setPreset] = useState<Preset>()

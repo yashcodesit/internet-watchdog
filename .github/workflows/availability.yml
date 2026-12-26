@@ -1,0 +1,22 @@
+name: Production availability
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,37 * * * *'
+
+permissions: {}
+jobs:
+  availability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check the public page, API and database
+        shell: bash
+        run: |
+          set -euo pipefail
+          check() {
+            curl --fail --silent --show-error --max-time 15 --retry 2 --retry-delay 4 "https://internet-watchdog.vercel.app$1"
+          }
+          check / | grep -i 'Internet Watchdog' >/dev/null
+          check /api/health/live | jq -e '.status == "alive"'
+          check /api/health/ready | jq -e '.status == "ready"'

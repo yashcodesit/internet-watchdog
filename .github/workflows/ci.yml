@@ -1,5 +1,10 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * 1'
 
 permissions:
   contents: read
@@ -33,6 +38,9 @@ jobs:
         run: |
           backend/.venv/bin/python -m alembic -c backend/alembic.ini upgrade head
           backend/.venv/bin/python -m alembic -c backend/alembic.ini check
+      - name: Restore a disposable backup and verify linked monitors
+        working-directory: backend
+        run: .venv/bin/python -m pytest tests/restore_drill.py -q
       - name: Test API and Vite proxy
         run: |
           backend/.venv/bin/python -m pytest backend -q

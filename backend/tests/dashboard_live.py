@@ -16,7 +16,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import channels, quick_checks
+from app import auth, channels, quick_checks
 from app.database import get_db, settings
 from app.fetcher import Document
 from app.main import app
@@ -54,6 +54,7 @@ def test_browser_email_only(isolated, monkeypatch):
         return Document(url, b"<p>Results declared today</p>")
 
     monkeypatch.setattr(channels, "settings", config)
+    monkeypatch.setattr(auth, "settings", config)
     monkeypatch.setattr(smtp, "send", local_send)
     monkeypatch.setattr(checks, "fetch", fixture_fetch)
     stop = Event()
