@@ -1,26 +1,32 @@
 # Internet Watchdog
 
-Stop searching. Let the internet come to you.
+[Open Internet Watchdog](https://internet-watchdog.vercel.app/) to monitor
+public pages, compare prices and review changes in one dashboard.
 
-## About
+## First monitor
 
-Internet Watchdog is an intelligent internet monitoring
-application that continuously monitors supported sources
-on behalf of users and notifies them when their specified
-conditions are met.
+1. Create an account and choose **New monitor**. Enter a public HTTPS URL
+   that you have permission to check. Custom pages support intervals of
+   15 minutes or longer.
+2. Preview the rule and create the watch. The first successful website
+   check sets the baseline. Later checks record changes. Use **Check now**
+   to inspect a page between scheduled runs.
+3. Open the bell for the latest 30 matches. The inbox refreshes once a
+   minute while the dashboard is visible. Open an alert to inspect its
+   monitor. Read markers are local to your account in this browser.
 
-## Planned Features
+## Shopping
 
-- Public website monitoring
-- Background monitoring
-- Examination result alerts
-- University admission alerts
-- Government notice monitoring
-- Multi-platform price tracking
-- Internship discovery
-- Research paper monitoring
-- Natural language monitoring instructions
-- Authorized private website monitoring
+Choose **Shopping**, enter a model and budget, then choose **Find products**.
+Use **Public pages only** with INR to skip third-party shopping APIs and
+saved offers. The app checks Amazon India, Flipkart, Croma and Smartprix.
+Filter by budget or sort by price. Open a listing to buy, or set a watch
+for an above-budget offer. Confirm the variant and checkout price.
+
+Public page extraction can miss content loaded by JavaScript or blocked
+by a retailer. A link without a current price is shown separately.
+Scheduled checks require a readable source. Private and login-only pages
+are outside this release.
 
 ## Technology Stack
 
@@ -30,21 +36,15 @@ conditions are met.
 - Monitoring: HTTPX, Beautiful Soup, Feedparser
 - Background Processing: Python Workers
 - Browser Automation: Playwright
-- AI: Ollama (optional)
-- Notifications: Telegram and Email
-- Deployment: Docker
+- Alerts: in-app inbox, optional SMTP and Telegram transports
+- Hosting: Vercel and Supabase PostgreSQL, with Docker for local use
 
 ## Project Status
 
-Stage 7B adds [production Compose, HTTPS and a recovery guide](docs/PRODUCTION.md).
-Stage 7C compares [hosting options and spending safeguards](docs/HOSTING.md).
-See the [local integration tests and resource measurements](docs/RELEASE_CHECKS.md).
-The dashboard supports registration and sign-in.
-Email is the primary alert channel. Telegram is optional.
-Create, preview and manage watches, filter by status and inspect past matches.
-The monitoring worker shares public checks across watches. A separate
-delivery process sends queued alerts to enabled, verified destinations.
-The source catalogue starts empty.
+The [hosted release](deploy/vercel/README.md) uses in-app alerts.
+External email and Telegram are disabled in production. Email verification
+and delivery are tested with Mailpit. See the [release checks](docs/RELEASE_CHECKS.md),
+[release tracker](docs/PROGRESS.md) and [Docker recovery guide](docs/PRODUCTION.md).
 
 ### Review official notice candidates
 

@@ -9,8 +9,9 @@ from fastapi import FastAPI, Header, HTTPException
 
 os.environ["POSTGRES_CLOUD"] = "true"
 
-from app.database import engine
+from app.database import engine, settings
 from app.main import app as backend
+from app.notifications import delivery
 from app.worker.runner import run_once
 
 
@@ -27,7 +28,15 @@ def poll(authorization: str = Header("")):
         if not asyncio.run(run_once(engine)):
             break
         processed += 1
-    return {"processed": processed}
+    # Use the same leased outbox as the standalone sender. A retry may
+    # be due even when no source was polled during this invocation.
+    attempts = 0
+    if delivery.providers(settings):
+        while attempts < 5 and monotonic() < deadline + 5:
+            if not delivery.run_once(engine, settings):
+                break
+            attempts += 1
+    return {"processed": processed, "delivery_attempts": attempts}
 
 
 site = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)

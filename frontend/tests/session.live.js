@@ -71,9 +71,12 @@ test("register, restore the session and log out through the actual API", async t
     assert.match(alert.Text, /Results declared today/)
     assert.ok(alert.Text.includes("https://campus.example/notices"))
     assert.match(alert.Text, /UTC/)
+    await button("Alerts inbox").click()
+    await page.getByRole("dialog").getByText("Found “Results declared”").waitFor()
+    await button("Close alerts").click()
   }
   await page.reload()
-  await page.getByText(email).waitFor()
+  await page.getByTitle(email).waitFor({state:"attached"})
   await page.getByText("Keyword “Results declared”").waitFor()
   await button("Sign out").click()
   await button("Sign in").waitFor()

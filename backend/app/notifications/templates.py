@@ -27,7 +27,7 @@ def _excerpt(value: str, focus: int = 0, limit: int = 320) -> str:
     return ("…" if start else "") + value[start:end] + ("…" if end < len(value) else "")
 
 
-def _headline(event: Event) -> str:
+def headline_for(event: Event) -> str:
     rule = event.condition
     if rule.kind == "result_declared":
         return "Exam result declaration published"
@@ -93,7 +93,7 @@ def _timestamp(value: datetime) -> str:
 
 
 def render(event: Event) -> Alert:
-    headline = _headline(event)
+    headline = headline_for(event)
     source = str(event.source_url)
     rows = [("Observed", _timestamp(event.observed_at))]
     changes = event.changes

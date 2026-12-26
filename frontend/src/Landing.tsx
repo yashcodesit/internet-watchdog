@@ -17,7 +17,7 @@ const questions = [
   ["Which websites can I monitor?", "You can monitor public HTTPS pages you have permission to check. Pages that require a login, block automated access or load their content only through JavaScript may not return a reading."],
   ["How often are websites checked?", "Choose an interval when you create a monitor. Custom websites start at 15 minutes. The dashboard shows your last check and the next estimated check time."],
   ["How do I track a product price?", "Search for a product or paste a store link and enter your budget. When a price is available, compare it with your target. You can open the listing to buy or track an above-budget item for a future drop."],
-  ["Where can I see what changed?", "Open Monitors in your dashboard and select a page. The first successful check sets a baseline. Later checks compare against it and record matching changes in the event history."],
+  ["Where can I see what changed?", "Open the Alerts inbox using the bell in your dashboard. Select an alert to see the monitor’s history. The first successful website check sets a baseline for later comparisons."],
 ]
 
 export function Landing() {

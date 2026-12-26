@@ -26,6 +26,7 @@ from app.models import (
     WatchState,
 )
 from app.monitor import Event
+from app.notifications.templates import headline_for
 from app.prices import listing_key
 from app.websites import MINIMUM, website_url
 from app.worker.scheduler import estimate_check, sync_schedule
@@ -417,6 +418,49 @@ def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
         last_error=last.error_reason if last else None,
         next_check_at=next_check,
     )
+
+
+class AlertSummary(BaseModel):
+    id: UUID
+    watch_id: UUID
+    at: datetime
+    source: str
+    headline: str
+    detail: str
+
+
+@router.get("/alerts")
+def alerts(
+    user: CurrentUser, db: Database, account: UUID | None = None
+) -> list[AlertSummary]:
+    if account is not None and account != user.id:
+        raise HTTPException(403, "Account changed")
+    rows = db.scalars(
+        select(EventRecord)
+        .where(EventRecord.user_id == user.id)
+        .order_by(EventRecord.created_at.desc(), EventRecord.id.desc())
+        .limit(30)
+    )
+    result = []
+    for row in rows:
+        event = Event.model_validate(row.evidence)
+        item = event.after
+        detail = item.title or item.text or ""
+        if event.changes:
+            detail = event.changes[0]
+        elif item.value is not None:
+            detail = f"{item.currency or ''} {item.value}".strip()
+        result.append(
+            AlertSummary(
+                id=row.id,
+                watch_id=row.watch_id,
+                at=event.observed_at,
+                source=str(event.source_url),
+                headline=headline_for(event),
+                detail=detail[:180],
+            )
+        )
+    return result
 
 
 @router.get("/watches/{watch_id}/events")

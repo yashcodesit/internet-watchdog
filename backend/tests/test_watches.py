@@ -587,7 +587,18 @@ async def test_owner_history_and_rule_reset(client, db, draft):
     }
     assert (await client.get(history + "?limit=1&offset=1")).json() == rows[1:]
     assert (await client.get(history + "?limit=101")).status_code == 422
+    alerts = (await client.get("/alerts")).json()
+    assert [alert["id"] for alert in alerts] == [row["id"] for row in rows]
+    assert all(alert["watch_id"] == created["id"] for alert in alerts)
+    # Both events can share a transaction timestamp in the isolated test.
+    assert {alert["headline"] for alert in alerts} == {
+        "Website updated",
+        "Found “Results declared”",
+    }
+    assert (await client.get(f"/alerts?account={uuid4()}")).status_code == 403
     await sign_in(client, "other@example.org")
+    assert (await client.get("/alerts")).json() == []
     assert (await client.get(history)).status_code == 404
     assert (await client.post("/auth/logout", headers=HEADER)).status_code == 204
     assert (await client.get(history)).status_code == 401
+    assert (await client.get("/alerts")).status_code == 401

@@ -152,7 +152,7 @@ export function NotificationSettings({ account, signedOut, close }: Props) {
       {email && <p className="address">{account.email}</p>}
       {!configured && <p className="unavailable">{email
         ? "Email delivery isn’t configured. Ask the administrator to enable SMTP."
-        : "Telegram isn’t configured. You can use email without it."}</p>}
+        : "Telegram isn’t configured. Your dashboard alerts are still available."}</p>}
       {rows.map(row => <div className="destination" key={row.id}>
         {(!email || row.destination !== account.email) && <p className="address">{email ? row.destination : "Private chat " + row.destination}</p>}
         {removing === row.id ? <>
@@ -187,10 +187,10 @@ export function NotificationSettings({ account, signedOut, close }: Props) {
       <h2 id="settings-title">Notification settings</h2>
       <button aria-label="Close settings" disabled={busy} onClick={close}><X size={20}/></button>
     </div>
-    <p>Receive alerts for all your watches. Each enabled destination gets a copy.</p>
+    <p>Open the bell on your dashboard for in-app alerts. Each enabled destination below gets a copy.</p>
     {available && <>
       <section className="channel email-channel">
-        <h3><Mail size={20}/>Email <span>Primary</span></h3>
+        <h3><Mail size={20}/>Email <span>{available.email ? "Primary" : "Unavailable"}</span></h3>
         {channelBody("email")}
       </section>
       <section className="channel">

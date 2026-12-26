@@ -1,4 +1,72 @@
-# Stage 7A — Local release checks
+# Release checks
+
+## Public monitoring and shopping release
+
+26 December 2026. The release covers public pages, shopping, the signed-in
+inbox and local email verification. Production SMTP and Telegram are disabled.
+
+| Check | Result |
+|---|---|
+| API and workers | 271 passed including the live INR store check and Mailpit delivery |
+| Desktop and mobile UI | 35 passed including the public Commons image query |
+| Browser with a real local API | 2 passed, including registration, verification, matching, inbox, Mailpit, account restore and monitor controls |
+| PostgreSQL restoration | 1 passed using two disposable local Compose databases |
+| Shared-source load | 2 passed with 25 watches, one fetch, 25 events and 25 queued messages |
+| Static analysis and schema | Ruff, ESLint, production build and Alembic comparison passed |
+| Production smoke | Homepage and readiness returned 200. Unauthenticated alerts returned 401 and unauthorized polling returned 403. A disposable account registered, logged in, retrieved an empty inbox, searched INR offers and logged out. The account was removed. |
+| Production mobile browser | Chrome at 390 pixels registered a disposable account, opened the inbox, checked disabled delivery settings, restored the session on reload and signed out. The account was removed. |
+
+The live public-only shopping query returned three priced offers and four
+links without a verified price. Site access and prices vary between requests.
+The shared-source fixture took 1.178 seconds wall time and 0.594 seconds
+CPU on one run. A second run measured 0.31 MiB of peak traced allocations.
+This is a simulated local workload. It does not measure cloud capacity.
+
+### Production monitoring run
+
+Two disposable accounts started 15-minute monitors on 26 December. Both
+recorded successful baselines before the release. The health endpoint
+should produce no alerts. The homepage should produce one alert when
+the phrase “Alerts inbox” appears. Supabase Cron will store the results
+and clean up the disposable accounts on 27 December at 07:44 UTC.
+The report contains counts and timestamps only. Run as the project owner.
+
+```sql
+select * from watchdog_release.soak_results order by probe;
+select jobname, active from cron.job
+where jobname in ('watchdog-poll', 'watchdog-finish-dec26');
+```
+
+Both rows must pass. Each must span 24 hours or more with no failed
+readings, no gaps over 17 minutes and the expected number of matches.
+The temporary job should remove itself and the normal scheduler should
+remain active. This check is pending until both rows exist.
+
+### Reproduce the additional release checks
+
+Run from the repository root with the local database and Mailpit running.
+The restore drill uses the Compose database service and requires permission
+to create temporary databases. It dumps a synthetic watch, restores the
+archive into a second database, checks the schema revision and linked
+watch, then drops both test databases. It never copies production data.
+The two network flags enable public retailer and Wikimedia requests.
+
+```powershell
+Push-Location backend
+try {
+    $env:TEST_INR_STORES = "1"
+    .\.venv\Scripts\python.exe -m pytest -q tests tests/mailpit_delivery.py
+    .\.venv\Scripts\python.exe -m pytest -q tests/restore_drill.py tests/dashboard_live.py
+} finally {
+    Remove-Item Env:TEST_INR_STORES -ErrorAction SilentlyContinue
+    Pop-Location
+}
+npm.cmd --prefix frontend run build
+$env:TEST_COMMONS = "1"
+try { npm.cmd --prefix frontend run test:ui } finally { Remove-Item Env:TEST_COMMONS }
+```
+
+## Stage 7A — Local release checks
 
 Run on 18 December 2026 on Windows with Python 3.12.13, Node 24.16.0,
 Chrome, PostgreSQL 17 and local Mailpit. The development dashboard and

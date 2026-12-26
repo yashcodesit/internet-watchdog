@@ -42,5 +42,11 @@ and net._http_response for failures. Each call starts at most ten checks
 and stops starting new checks after 30 seconds. The function limit is 60
 seconds. Check the queue for delays as traffic grows.
 
-The hosted worker runs source checks only. Configure a notification
-sender and delivery credentials separately before relying on email alerts.
+The dashboard inbox reads account-owned events independently of external
+delivery. The hosted function also processes up to five queued deliveries
+per invocation when a provider is configured. The [scheduler SQL](schedule.sql)
+wakes the function for due retries even when there is no website check due.
+Apply it as the scheduler owner only after confirming the domain and Vault key.
+No external provider is enabled in the current release. SMTP requires
+verification and a working STARTTLS sender. Telegram linking requires
+the separate bot listener.

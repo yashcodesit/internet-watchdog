@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated on 2026-12-18. This tracker records current status. The
+Last updated on 2026-12-26. This tracker records current status. The
 [master plan](MASTER_PLAN.md) preserves the original v2 roadmap and checklist.
 
 ## Stage 0 — Foundation and local setup
@@ -329,7 +329,7 @@ and verification against actual page layouts.
 - [x] **7A** Run integration and security checks and measure resource usage.
 - [x] **7B** Prepare production Compose, HTTPS, backups and recovery.
 - [x] **7C** Evaluate hosting eligibility, quotas, uptime and billing safeguards.
-- [ ] **7D** Deploy to an approved independent host or demonstrate locally.
+- [x] **7D** Deploy to an approved independent host or demonstrate locally.
 - [ ] **7E** Run a 24-hour monitoring test and document limitations.
 
 ### 7A verification
@@ -353,9 +353,14 @@ OCI A1 is a conditional trial candidate. Account acceptance, regional
 capacity and uninterrupted uptime remain unverified. No provider
 account was created and no paid resources were enabled.
 
-### Next action — 7D
+### 7D verification and 7E in progress
 
-Use the local demo unless an approved independent host is available.
-Verify a complete watch and local email flow on the selected deployment.
-See [section 14 of the master plan](MASTER_PLAN.md#14-stage-by-stage-implementation-plan)
-for the remaining stages and completion criteria.
+[Production](https://internet-watchdog.vercel.app/) serves the dashboard
+and FastAPI from Vercel. Supabase runs PostgreSQL and checks for due
+work every minute. Production alerting uses the account inbox. Mailpit
+verified the separate email flow locally. The release includes public
+page monitoring, shopping, comparison history and price watches.
+
+Two live checks started on 26 December. Keep 7E open until the
+[24-hour report](RELEASE_CHECKS.md#public-monitoring-and-shopping-release)
+confirms continuity, one homepage change and no duplicate alerts.

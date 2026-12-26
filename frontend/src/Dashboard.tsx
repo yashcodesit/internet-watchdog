@@ -6,6 +6,7 @@ import { QuickCheck, type Preset } from "./QuickCheck"
 import { interval } from "./interval"
 import { WatchPanel, type Verification } from "./WatchPanel"
 import { NotificationSettings } from "./NotificationSettings"
+import { Alerts } from "./Alerts"
 import { RecentSearches, SearchCards, useSearches, type SearchDraft } from "./SearchHub"
 
 type Props = { account: Account; brand: ReactNode; signedOut: (reason?: string) => void; view:"dashboard"|"monitors"|"searches" }
@@ -125,6 +126,7 @@ export function Dashboard({ account, brand, signedOut,view }: Props) {
       </nav>
       <div className="account">
         <span className="avatar" title={account.email} aria-label={account.email}>{account.email[0].toUpperCase()}</span>
+        <Alerts account={account.id} openWatch={setSelected} disabled={leaving}/>
         <button className="outline settings-link" aria-label="Notification settings" title="Notification settings"
           onClick={() => setSettingsOpen(true)} disabled={leaving}><Settings size={17}/><span>Settings</span></button>
         <button className="outline exit" aria-label="Sign out" title="Sign out" onClick={logout} disabled={leaving}><LogOut size={17}/></button>

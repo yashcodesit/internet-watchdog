@@ -62,7 +62,7 @@ for (const width of [390,1440]) {
       const path = request.url().split("/api/")[1]
       if (path==="auth/me") return route.fulfill({json:{id:"user",email:"reader@example.org"}})
       if (path==="sources" || path==="watches") return route.fulfill({json:[]})
-      if (path==="searches/user") return route.fulfill({json:[]})
+      if (path==="searches/user" || path==="alerts?account=user") return route.fulfill({json:[]})
       const body=request.postDataJSON()
       expect(request.headers()["x-watchdog-request"]).toBe("1")
       if (path==="shopping/search") {
