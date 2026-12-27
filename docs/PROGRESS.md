@@ -363,6 +363,7 @@ page monitoring, shopping, comparison history and price watches.
 
 On 27 December the [first production run](RELEASE_CHECKS.md#production-monitoring-run)
 failed the 17-minute limit despite 184 successful readings and the expected
-alert counts. The restart also exceeded the limit by 22.461 milliseconds
-before its final report. Its homepage keyword was present at baseline.
+alert counts. The restart finished at 09:10 UTC with 184 successful readings.
+Health passed. The homepage exceeded the limit by 22.461 milliseconds and
+recorded zero of one expected alert. Its keyword was present at baseline.
 Keep 7E open pending an uninterrupted run with a controlled keyword change.

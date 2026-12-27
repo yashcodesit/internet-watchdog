@@ -57,12 +57,19 @@ cannot establish availability during the missed checks.
 The original watches and cleanup job were gone. Only the two restart
 accounts remained among the test accounts. The normal scheduler was active.
 
-**Restart on 40079d7** is due to report at 09:10 UTC on 27 December.
-At 08:30 UTC the homepage had already exceeded the strict limit by
-22.461 milliseconds. Every homepage sample included “Alerts inbox” from
-the baseline onward. The rule requires a transition from absent to present,
-so this setup cannot verify a positive alert without a controlled change.
-Use a controlled test page in a future run. Keep the original criteria.
+**Restart on 40079d7 failed on 27 December at 09:10 UTC.**
+
+| Monitor | Span | Readings | Errors | Longest gap | Alerts (actual / expected) | Result |
+|---|---|---:|---:|---|---|---|
+| Homepage | 24h 16m 02s | 92 | 0 | 17m 00.022461s | 0 / 1 | Failed |
+| Health | 24h 14m 02s | 92 | 0 | 16m 02.522906s | 0 / 0 | Passed |
+
+The homepage exceeded the strict limit by 22.461 milliseconds. “Alerts inbox”
+was present at baseline. The rule requires a transition from absent to present,
+so zero alerts do not establish a delivery failure. Repeat with a controlled
+keyword change and check scheduling delays against the same limit.
+Both temporary accounts and the finish job were gone at 09:16 UTC.
+The normal watchdog-poll job remained enabled.
 
 ```sql
 select * from watchdog_release.soak_results order by probe;
