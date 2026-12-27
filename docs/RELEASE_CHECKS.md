@@ -45,23 +45,35 @@ its requests. After rollback the health monitor recorded a reading at
 26m 03s and 24m exceed the 17-minute gate. Preserve the full scheduled report
 and require a fresh uninterrupted run before signing off reliability.
 
-Two disposable accounts started 15-minute monitors on 26 December. Both
-recorded successful baselines before the release. The health endpoint
-should produce no alerts. The homepage should produce one alert when
-the phrase “Alerts inbox” appears. Supabase Cron will store the results
-and clean up the disposable accounts on 27 December at 07:44 UTC.
-The report contains counts and timestamps only. Run as the project owner.
+**Original run failed on 27 December at 07:44 UTC.** Both monitors exceeded
+the maximum interval. All recorded requests succeeded, but the readings
+cannot establish availability during the missed checks.
+
+| Monitor | Span | Readings | Errors | Longest gap | Alerts |
+|---|---|---:|---:|---|---:|
+| Homepage | 24h 24m | 92 | 0 | 23m 59.973s | 1 |
+| Health | 24h 26m 02s | 92 | 0 | 26m 02.573s | 0 |
+
+The original watches and cleanup job were gone. Only the two restart
+accounts remained among the test accounts. The normal scheduler was active.
+
+**Restart on 40079d7** is due to report at 09:10 UTC on 27 December.
+At 08:30 UTC the homepage had already exceeded the strict limit by
+22.461 milliseconds. Every homepage sample included “Alerts inbox” from
+the baseline onward. The rule requires a transition from absent to present,
+so this setup cannot verify a positive alert without a controlled change.
+Use a controlled test page in a future run. Keep the original criteria.
 
 ```sql
 select * from watchdog_release.soak_results order by probe;
 select jobname, active from cron.job
-where jobname in ('watchdog-poll', 'watchdog-finish-dec26');
+where jobname in ('watchdog-poll', 'watchdog-finish-dec26', 'watchdog-finish-40079d7');
 ```
 
 Both rows must pass. Each must span 24 hours or more with no failed
 readings, no gaps over 17 minutes and the expected number of matches.
 The temporary job should remove itself and the normal scheduler should
-remain active. This check is pending until both rows exist.
+remain active. Evaluate each pair of results independently.
 
 ### Reproduce the additional release checks
 

@@ -361,6 +361,8 @@ work every minute. Production alerting uses the account inbox. Mailpit
 verified the separate email flow locally. The release includes public
 page monitoring, shopping, comparison history and price watches.
 
-Two live checks started on 26 December. Keep 7E open until the
-[24-hour report](RELEASE_CHECKS.md#public-monitoring-and-shopping-release)
-confirms continuity, one homepage change and no duplicate alerts.
+On 27 December the [first production run](RELEASE_CHECKS.md#production-monitoring-run)
+failed the 17-minute limit despite 184 successful readings and the expected
+alert counts. The restart also exceeded the limit by 22.461 milliseconds
+before its final report. Its homepage keyword was present at baseline.
+Keep 7E open pending an uninterrupted run with a controlled keyword change.
