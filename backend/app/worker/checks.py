@@ -4,6 +4,7 @@ import random
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from enum import Enum
 from uuid import UUID
 
 import httpx
@@ -82,8 +83,12 @@ def _release(job: Job, deadline: datetime | None) -> None:
         job.next_run_at = deadline
 
 
-def claim_batch(db: Session) -> Batch | None:
-    """Commit even when no batch is returned, to retain deferrals."""
+class ClaimResult(Enum):
+    SKIPPED = "skipped"
+
+
+def claim_batch(db: Session) -> Batch | ClaimResult | None:
+    """Only None means the queue has no due work. Commit each skipped job."""
     lease = claim_due(db)
     if lease is None:
         return None
@@ -111,12 +116,12 @@ def claim_batch(db: Session) -> Batch | None:
     except (ValueError, httpx.InvalidURL, FetchError):
         job.last_error = "blocked"
         _release(job, None)
-        return None
+        return ClaimResult.SKIPPED
 
     ids = _due_watches(db, job)
     if not ids:
         complete(db, lease)
-        return None
+        return ClaimResult.SKIPPED
 
     hostname = host_key(url)
     db.execute(
@@ -130,7 +135,7 @@ def claim_batch(db: Session) -> Batch | None:
         job.last_started_at = lease.previous_start
         job.attempts -= 1
         _release(job, limit.next_allowed_at)
-        return None
+        return ClaimResult.SKIPPED
     # Reserve time for the robots request, the gap and the page request.
     limit.next_allowed_at = now + (timedelta(seconds=35) if source.custom else HOST_GAP)
     return Batch(

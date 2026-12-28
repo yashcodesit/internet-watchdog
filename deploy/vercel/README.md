@@ -41,12 +41,34 @@ from [Supabase](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/
 ## Operating checks
 
 Verify `/api/health/ready` and sign in. Supabase Cron job `watchdog-poll`
-checks for due or expired jobs each minute and uses pg_net to POST to
+checks for due or expired jobs every 20 seconds and uses pg_net to POST to
 `/api/internal/poll` with the Vault bearer token. Update the destination
 before relinquishing or changing the domain. Inspect cron.job_run_details
 and net._http_response for failures. Each call starts at most ten checks
 and stops starting new checks after 30 seconds. The function limit is 60
 seconds. Check the queue for delays as traffic grows.
+
+The scheduler only wakes the worker when work is due. Website checks
+keep their configured intervals, robots rules and host cooldowns. To
+revert just the dispatch interval, use the existing job ID with
+`cron.alter_job` and the previous schedule `* * * * *`.
+
+## Test a real keyword transition
+
+Use two disposable accounts. In one, monitor the public URL
+`/api/health/monitor/<change_at>` on the production site, replacing
+`<change_at>` with a Unix timestamp ten minutes in the future. Watch for
+`published` every 15 minutes. The response changes once from pending to
+published. Verify that the first reading precedes the transition. Use
+`/api/health/live` as the unchanged control and watch for `alive`.
+The initial reading is a baseline even when the keyword is present.
+
+Keep the two monitors running until both span 24 hours. Require zero
+failed readings, no gaps over 17 minutes and exactly one alert on the
+changing page and zero on the control. Check that the positive event
+followed the scheduled transition. Archive counts before removing only
+the disposable accounts and unshared test data. Do not edit the homepage
+or inject synthetic events to force a match.
 
 The dashboard inbox reads account-owned events independently of external
 delivery. The hosted function also processes up to five queued deliveries

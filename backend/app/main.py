@@ -1,4 +1,6 @@
-from fastapi import FastAPI, HTTPException, Request
+from time import time
+
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -54,6 +56,13 @@ def index() -> dict[str, str]:
 @app.get("/health/live")
 def live() -> dict[str, str]:
     return {"status": "alive"}
+
+
+@app.get("/health/monitor/{change_at}", include_in_schema=False)
+def monitor_probe(change_at: int, response: Response) -> dict[str, str]:
+    """Controlled public transition for end-to-end checks. No stored state."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "published" if time() >= change_at else "pending"}
 
 
 @app.get("/health/ready", responses={503: {"description": "Database unavailable"}})

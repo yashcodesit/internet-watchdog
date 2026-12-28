@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.fetcher import Document, FetchError
 from app.models import HostLimit, Job, ObservationRecord, Source, Watch, WatchSource
 from app.persistence import process_check
-from app.worker import checks
+from app.worker import checks, runner
 from app.worker.scheduler import sync_schedule
 
 
@@ -81,13 +81,37 @@ def test_retry_after_survives_edits_and_blocks_only_same_host(
         job = db.get(Job, batch.lease.source_id)
         assert job.retry_until == job.next_run_at >= now + timedelta(seconds=600)
         assert job.last_error == "http_429" and job.attempts == 1
-        assert checks.claim_batch(db) is None
+        assert checks.claim_batch(db) is checks.ClaimResult.SKIPPED
         deferred = db.get(Job, other)
         assert deferred.attempts == 0 and deferred.last_started_at is None
         assert deferred.next_run_at == job.retry_until
         different = add_source(db, "other.example", batch.watch_ids[0])
     with Session(isolated) as db, db.begin():
         assert checks.claim_batch(db).lease.source_id == different
+
+
+def test_same_poll_reaches_other_hosts_during_cooldown(isolated, batch, monkeypatch):
+    with Session(isolated) as db, db.begin():
+        db.get(HostLimit, batch.hostname).next_allowed_at = datetime.now(
+            UTC
+        ) + timedelta(minutes=3)
+        waiting = add_source(db, batch.hostname, batch.watch_ids[0])
+        ready = add_source(db, "other.example", batch.watch_ids[0])
+        db.get(Source, ready).adapter = "html"
+    url = "https://other.example/other"
+    request = AsyncMock(return_value=Document(url, b"<p>Closed</p>"))
+    monkeypatch.setattr(checks, "fetch", request)
+    assert asyncio.run(runner.run_once(isolated))
+    request.assert_awaited_once_with(
+        url, allowed_urls=frozenset({url}), follow_redirects=False
+    )
+    with Session(isolated) as db:
+        assert db.get(Job, waiting).last_started_at is None
+        assert (
+            db.get(Job, waiting).next_run_at
+            == db.get(HostLimit, batch.hostname).next_allowed_at
+        )
+        assert db.scalars(select(ObservationRecord.source_id)).one() == ready
 
 
 @pytest.mark.parametrize(

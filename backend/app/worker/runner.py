@@ -11,6 +11,7 @@ from app.persistence import process_check
 from app.worker.checks import (
     ADAPTERS,
     Batch,
+    ClaimResult,
     Result,
     claim_batch,
     fetch_batch,
@@ -53,9 +54,15 @@ def apply_result(db: Session, batch: Batch, result: Result) -> None:
 
 async def run_once(engine: Engine) -> bool:
     """Commit reservations before HTTP and use a fresh transaction for results."""
-    with Session(engine) as db, db.begin():
-        batch = claim_batch(db)
-    if batch is None:
+    # Release locks between deferrals. Bound work in a serverless invocation.
+    for _ in range(10):
+        with Session(engine) as db, db.begin():
+            batch = claim_batch(db)
+        if batch is None:
+            return False
+        if batch is not ClaimResult.SKIPPED:
+            break
+    else:
         return False
     result = await fetch_batch(batch)
     try:

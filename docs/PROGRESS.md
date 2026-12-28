@@ -357,7 +357,7 @@ account was created and no paid resources were enabled.
 
 [Production](https://internet-watchdog.vercel.app/) serves the dashboard
 and FastAPI from Vercel. Supabase runs PostgreSQL and checks for due
-work every minute. Production alerting uses the account inbox. Mailpit
+work every 20 seconds. Production alerting uses the account inbox. Mailpit
 verified the separate email flow locally. The release includes public
 page monitoring, shopping, comparison history and price watches.
 
@@ -367,3 +367,8 @@ alert counts. The restart finished at 09:10 UTC with 184 successful readings.
 Health passed. The homepage exceeded the limit by 22.461 milliseconds and
 recorded zero of one expected alert. Its keyword was present at baseline.
 Keep 7E open pending an uninterrupted run with a controlled keyword change.
+
+On 28 December the scheduler moved to 20-second dispatch. The worker can
+continue to another host after a deferral. The [controlled release
+probe](../deploy/vercel/README.md#test-a-real-keyword-transition) exercises
+one keyword appearance and subsequent deduplication without editing the homepage.

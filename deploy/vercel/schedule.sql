@@ -1,5 +1,6 @@
 -- Apply as the existing scheduler owner after verifying the production domain.
-select cron.schedule('watchdog-poll', '* * * * *', $job$
+-- Sub-minute dispatch limits rounding delays without polling a source early.
+select cron.schedule('watchdog-poll', '20 seconds', $job$
   select net.http_post(
     url := 'https://internet-watchdog.vercel.app/api/internal/poll',
     headers := jsonb_build_object(
