@@ -89,7 +89,7 @@ for (const width of [1440,390]) {
 
 test("unconfigured providers explain setup without sending", async ({page}) => {
   const starts = await setup(page,{email:false, telegram:false})
-  await expect(page.getByText(/enable SMTP/)).toBeVisible()
+  await expect(page.getByText(/Your alerts are saved/)).toBeVisible()
   await page.getByRole("button",{name:/Telegram/}).click()
   await expect(page.getByText(/Telegram isn’t configured/)).toBeVisible()
   await expect(page.getByText("Send verification code")).toHaveCount(0)

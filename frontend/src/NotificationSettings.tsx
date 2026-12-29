@@ -151,7 +151,7 @@ export function NotificationSettings({ account, signedOut, close }: Props) {
     return <>
       {email && <p className="address">{account.email}</p>}
       {!configured && <p className="unavailable">{email
-        ? "Email delivery isn’t configured. Ask the administrator to enable SMTP."
+        ? "Email delivery is unavailable. Your alerts are saved in the dashboard inbox."
         : "Telegram isn’t configured. Your dashboard alerts are still available."}</p>}
       {rows.map(row => <div className="destination" key={row.id}>
         {(!email || row.destination !== account.email) && <p className="address">{email ? row.destination : "Private chat " + row.destination}</p>}
@@ -187,7 +187,7 @@ export function NotificationSettings({ account, signedOut, close }: Props) {
       <h2 id="settings-title">Notification settings</h2>
       <button aria-label="Close settings" disabled={busy} onClick={close}><X size={20}/></button>
     </div>
-    <p>Open the bell on your dashboard for in-app alerts. Each enabled destination below gets a copy.</p>
+    <p>In-app alerts are always on. Open the bell to see updates. Read status syncs across your devices.</p>
     {available && <>
       <section className="channel email-channel">
         <h3><Mail size={20}/>Email <span>{available.email ? "Primary" : "Unavailable"}</span></h3>

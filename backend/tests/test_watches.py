@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.fetcher import Document
-from app.models import HostLimit, Job, Source, Watch, WatchSource
+from app.models import EventRecord, HostLimit, Job, Source, Watch, WatchSource
 from app.persistence import process_check
 from app.schemas.observation import FailedCheck, Item, Observation
 
@@ -596,7 +596,31 @@ async def test_owner_history_and_rule_reset(client, db, draft):
         "Found “Results declared”",
     }
     assert (await client.get(f"/alerts?account={uuid4()}")).status_code == 403
+    assert not any(row["read"] for row in alerts)
+    account = (await client.get("/auth/me")).json()["id"]
+    body = {"account": account, "ids": [alerts[0]["id"]]}
+    for _ in range(2):
+        assert (
+            await client.post("/alerts/read", headers=HEADER, json=body)
+        ).status_code == 204
+    assert [row["read"] for row in (await client.get("/alerts")).json()] == [
+        True,
+        False,
+    ]
+    assert (
+        await client.post("/alerts/read", headers=HEADER, json={**body, "ids": []})
+    ).status_code == 422
     await sign_in(client, "other@example.org")
+    assert (
+        await client.post("/alerts/read", headers=HEADER, json=body)
+    ).status_code == 403
+    foreign_id = alerts[1]["id"]
+    other = (await client.get("/auth/me")).json()["id"]
+    response = await client.post(
+        "/alerts/read", headers=HEADER, json={"account": other, "ids": [foreign_id]}
+    )
+    assert response.status_code == 204
+    assert db.get(EventRecord, UUID(foreign_id)).read_at is None
     assert (await client.get("/alerts")).json() == []
     assert (await client.get(history)).status_code == 404
     assert (await client.post("/auth/logout", headers=HEADER)).status_code == 204

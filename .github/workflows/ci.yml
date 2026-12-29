@@ -12,7 +12,7 @@ permissions:
 jobs:
   foundation:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,13 +27,13 @@ jobs:
           npm --prefix frontend ci
       - name: Lint and build
         run: |
-          backend/.venv/bin/ruff check backend
+          backend/.venv/bin/ruff check backend deploy/vercel
           npm --prefix frontend run lint
           npm --prefix frontend run build
-      - name: Start PostgreSQL
+      - name: Start isolated PostgreSQL and Mailpit
         run: |
           sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env.example > .env
-          docker compose up -d --wait db
+          docker compose --profile mail up -d --wait db mailpit
       - name: Apply migrations and check for schema drift
         run: |
           backend/.venv/bin/python -m alembic -c backend/alembic.ini upgrade head
@@ -41,9 +41,15 @@ jobs:
       - name: Restore a disposable backup and verify linked monitors
         working-directory: backend
         run: .venv/bin/python -m pytest tests/restore_drill.py -q
+      - name: Test monitors, alerts and account recovery
+        working-directory: backend
+        run: |
+          .venv/bin/python -m pytest -q tests
+          .venv/bin/python -m pytest -q tests/mailpit_delivery.py tests/dashboard_live.py
+      - name: Test desktop and mobile browser flows
+        run: npm --prefix frontend run test:ui
       - name: Test API and Vite proxy
         run: |
-          backend/.venv/bin/python -m pytest backend -q
           backend/.venv/bin/python -m uvicorn app.main:app --app-dir backend &
           api_pid=$!
           trap 'kill "$api_pid"' EXIT

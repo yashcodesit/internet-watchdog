@@ -17,6 +17,13 @@ jobs:
           check() {
             curl --fail --silent --show-error --max-time 15 --retry 2 --retry-delay 4 "https://internet-watchdog.vercel.app$1"
           }
-          check / | grep -i 'Internet Watchdog' >/dev/null
+          home=$(check /)
+          grep -i 'Internet Watchdog' <<< "$home" >/dev/null
+          bundle=$(grep -oE '/assets/index-[a-zA-Z0-9_-]+\.js' <<< "$home" | head -1)
+          test -n "$bundle"
+          check "$bundle" | grep -F '/alerts/read' >/dev/null
           check /api/health/live | jq -e '.status == "alive"'
           check /api/health/ready | jq -e '.status == "ready"'
+          check /api/auth/recovery | jq -e '(.enabled | type) == "boolean"'
+          status=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' https://internet-watchdog.vercel.app/api/alerts)
+          test "$status" = 401

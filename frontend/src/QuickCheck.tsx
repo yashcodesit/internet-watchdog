@@ -54,7 +54,7 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
   const ordered=sort==="lowest" ? [...offers].sort((a,b)=>Number(a.price)-Number(b.price))
     : sort==="budget" ? offers.filter(o=>Number(o.price)<=Number(budget))
     : search?.stores_total && fresh.length
-      ? [...firstByStore.values(),...fresh.filter(o=>firstByStore.get(o.store)!==o)] : offers
+      ? [...firstByStore.values(),...fresh.filter(o=>firstByStore.get(o.store)!==o),...offers.filter(o=>o.saved)] : offers
   function comparison(price:string) {
     const delta = Math.round(Number(price)*100) - Math.round(Number(budget)*100)
     if (delta === 0) return "Exact price"
@@ -209,7 +209,7 @@ export function QuickCheck({accountId,initial,record,close,signedOut,watch}:Prop
           offer.checked_at && <small>{offer.via ? "Via "+offer.via+" · " : offer.direct && "Direct from store · "}{offer.in_stock ? "Listed in stock · " : "Stock unconfirmed · "}Checked {new Date(offer.checked_at).toLocaleString()}</small>}
         {offer.history.length>1 && <PriceChart points={offer.history} currency={currency} target={budget}/>}
         {offer.store==="Croma" && Number(offer.price)>Number(budget) && <small>Croma may block scheduled checks. Use Refresh prices here if your watch cannot read the page.</small>}
-        {actions(offer.url,offer.price,offer.direct,!offer.saved && offer.direct,offer.title)}
+        {actions(offer.url,offer.price,offer.direct,!offer.saved && offer.direct && offer.in_stock!==false,offer.title)}
       </article>)}
       {[...new Set(missingPrices.map(item=>item.store))].map(store=><section key={store} className="amazon-links">
         <strong>{store} · {fresh.some(o=>o.store===store && o.via) ? "Direct price unavailable" : "Price unavailable"}</strong>

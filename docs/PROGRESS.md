@@ -376,3 +376,11 @@ On 29 December 2026, both [production monitors](RELEASE_CHECKS.md#production-mon
 passed on `c63953d`. All 192 readings succeeded. The longest gap was
 15 minutes 24.455 seconds. The controlled change generated one in-app alert
 and the unchanged page generated none. Production SMTP remains unverified.
+
+### In-app release · 29 December 2026
+
+Read status now syncs across devices. The inbox can show unread alerts
+only. The dashboard refreshes scheduled counts while visible and retains
+the last readings if an update fails. Email recovery reports its availability
+before collecting an address. The release uses in-app notifications only.
+See the [release record](RELEASE_CHECKS.md) for verification and limitations.

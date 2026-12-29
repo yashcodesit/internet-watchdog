@@ -225,6 +225,7 @@ class EventRecord(Base):
     user_id: Mapped[UUID] = mapped_column(index=True)
     evidence: Mapped[dict]
     dedupe_key: Mapped[UUID] = mapped_column(unique=True)
+    read_at: Mapped[datetime | None]
     created_at: Mapped[Created]
     __table_args__ = (
         ForeignKeyConstraint(
@@ -239,6 +240,7 @@ class EventRecord(Base):
         ),
         UniqueConstraint("id", "user_id"),
         Index("ix_events_history", "watch_id", "source_id", "created_at"),
+        Index("ix_events_inbox", "user_id", "created_at", "id"),
     )
 
 

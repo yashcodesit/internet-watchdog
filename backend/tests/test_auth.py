@@ -22,6 +22,7 @@ COOKIE = "__Host-watchdog"
 
 async def test_recovery_requires_email_service(client, monkeypatch):
     monkeypatch.setattr(auth.smtp, "configured", lambda _: False)
+    assert (await client.get("/auth/recovery")).json() == {"enabled": False}
     result = await client.post(
         "/auth/forgot-password", headers=HEADER, json={"email": ACCOUNT["email"]}
     )
@@ -32,6 +33,7 @@ async def test_recovery_requires_email_service(client, monkeypatch):
 async def test_recovery(client, db, monkeypatch):
     sent = []
     monkeypatch.setattr(auth.smtp, "configured", lambda _: True)
+    assert (await client.get("/auth/recovery")).json() == {"enabled": True}
     monkeypatch.setattr(auth.smtp, "send", lambda _, message: sent.append(message))
     await register(client)
     await login(client)

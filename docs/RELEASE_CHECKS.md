@@ -1,5 +1,24 @@
 # Release checks
 
+## In-app release · 29 December 2026
+
+The release uses the dashboard inbox. Production email delivery, email
+password recovery and Telegram are disabled. Migration 0009 adds a nullable
+read timestamp and an index for account inbox queries. Existing alerts stay
+intact. A browser with local read markers syncs them when it loads those alerts.
+
+| Verification | Result |
+|---|---|
+| API and worker suite including the live INR search | 277 passed |
+| Real local browser sessions, Mailpit delivery and isolated restore | 4 passed |
+| Desktop and mobile browser suite including live image search | 41 passed |
+| Ruff, ESLint, production build and local migration comparison | Passed |
+| Hosted verification | Public bundle, readiness, authentication, account isolation, inbox read endpoint and sign-out passed. A Galaxy S25 256 GB search returned seven priced offers and one unpriced link across three checked sources. The temporary account was removed. |
+
+The 24-hour report below covers the earlier worker release. The inbox
+changes did not modify scheduling. The restore drill used synthetic data.
+Live retailer coverage varies by product and time.
+
 ## Public monitoring and shopping release
 
 26 December 2026. The release covers public pages, shopping, the signed-in

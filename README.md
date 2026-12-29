@@ -18,9 +18,13 @@ The preview does not create a watch or change a scheduled baseline.
 2. Preview the rule and create the watch. The first successful website
    check sets the baseline. Later checks record changes. Use **Check now**
    to inspect a page between scheduled runs.
-3. Open the bell for the latest 30 matches. The inbox refreshes once a
-   minute while the dashboard is visible. Open an alert to inspect its
-   monitor. Read markers are local to your account in this browser.
+3. Open the bell for the latest 30 matches. Choose **Unread only** to
+   focus on new alerts. Opening an alert marks it read and opens the
+   monitor. Read status follows your account across devices. If a sync
+   fails, refresh the inbox to retry.
+4. The visible dashboard updates active monitor counts and the inbox
+   every minute. This reads saved results without triggering extra visits
+   to monitored sites. Open **Details** for the next check and history.
 
 ## Shopping
 
@@ -54,10 +58,13 @@ are outside this release.
 
 ## Project Status
 
-The [hosted release](deploy/vercel/README.md) uses in-app alerts.
+The [hosted release](deploy/vercel/README.md) passed the 24-hour check
+with 192 successful readings. It uses in-app alerts.
 External email and Telegram are disabled in production. Email verification
 and delivery are tested with Mailpit. See the [release checks](docs/RELEASE_CHECKS.md),
 [release tracker](docs/PROGRESS.md) and [Docker recovery guide](docs/PRODUCTION.md).
+Email password recovery requires a configured sender. Until then,
+keep your login in a password manager.
 
 ### Review official notice candidates
 

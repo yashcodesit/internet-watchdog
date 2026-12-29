@@ -7,7 +7,7 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import load_only
 
@@ -307,7 +307,11 @@ def _save(draft: WatchDraft, user: CurrentUser, db: Database) -> WatchInfo:
 
 
 @router.get("/watches")
-def list_watches(user: CurrentUser, db: Database) -> list[WatchRow]:
+def list_watches(
+    user: CurrentUser, db: Database, account: UUID | None = None
+) -> list[WatchRow]:
+    if account is not None and account != user.id:
+        raise HTTPException(403, "Account changed")
     query = (
         select(
             Watch,
@@ -422,11 +426,34 @@ def watch_details(watch: OwnedWatch, db: Database) -> WatchDetails:
 
 class AlertSummary(BaseModel):
     id: UUID
+    read: bool
     watch_id: UUID
     at: datetime
     source: str
     headline: str
     detail: str
+
+
+class ReadAlerts(Payload):
+    account: UUID
+    ids: list[UUID] = Field(min_length=1, max_length=30)
+
+
+@router.post("/alerts/read", status_code=204)
+def read_alerts(payload: ReadAlerts, user: CurrentUser, db: Database) -> None:
+    if payload.account != user.id:
+        raise HTTPException(403, "Account changed")
+    # Only acknowledge events the client saw, even if a new one just arrived.
+    db.execute(
+        update(EventRecord)
+        .where(
+            EventRecord.user_id == user.id,
+            EventRecord.id.in_(payload.ids),
+            EventRecord.read_at.is_(None),
+        )
+        .values(read_at=func.now())
+    )
+    db.commit()
 
 
 @router.get("/alerts")
@@ -453,6 +480,7 @@ def alerts(
         result.append(
             AlertSummary(
                 id=row.id,
+                read=row.read_at is not None,
                 watch_id=row.watch_id,
                 at=event.observed_at,
                 source=str(event.source_url),

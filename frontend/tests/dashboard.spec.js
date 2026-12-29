@@ -1,6 +1,32 @@
 import { test, expect } from "@playwright/test"
 
 const account = { id: "owner", email: "reader@example.org" }
+
+test("recovery explains unavailable email before collecting an address",async({page})=>{
+  await page.route("**/api/**",route=>route.request().url().endsWith("/auth/recovery")
+    ? route.fulfill({json:{enabled:false}})
+    : route.fulfill({status:401,json:{detail:"Sign in"}}))
+  await page.goto("/#login")
+  await page.getByRole("button",{name:"Forgot password?"}).click()
+  await expect(page.getByText(/Email recovery isn’t available/)).toBeVisible()
+  await expect(page.getByLabel("Email address")).toHaveCount(0)
+  await page.getByRole("button",{name:"Sign in"}).click()
+  await expect(page.getByLabel("Email address")).toBeVisible()
+})
+
+test("scheduled check counts update without reloading the dashboard",async({page})=>{
+  await page.clock.install()
+  await page.route("**/api/**",route=>{
+    const path=route.request().url().split("/api/")[1]
+    const watch={...watches[0],created_at:"2026-12-29T08:00:00Z"}
+    const data={"auth/me":account,watches:[watch],"watches?account=owner":[{...watch,stats:{count:2,checked_at:"2026-12-29T08:15:00Z"}}]}
+    return route.fulfill({json:data[path]??[]})
+  })
+  await page.goto("/")
+  await expect(page.getByText("Waiting for first check")).toBeVisible()
+  await page.clock.fastForward(61000)
+  await expect(page.getByText(/2 checks/)).toBeVisible()
+})
 const watches = [
   { id: "one", source_id: "site", interval_seconds: 60, status: "active", condition: { kind: "keyword_appears", keyword: "Results declared" } },
   { id: "two", source_id: "other", interval_seconds: 900, status: "paused", condition: { kind: "text_changed" } },

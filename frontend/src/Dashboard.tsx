@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Activity, ArrowUpRight, CheckCircle2, ChevronRight, Star, LogOut, PauseCircle, Plus, Radar, RefreshCw, Search, Settings, LayoutGrid, History, Globe2 } from "lucide-react"
-import { api, comparisonLabels, rule, type Account, type Watch, type Source } from "./api"
+import { api, ApiError, comparisonLabels, rule, type Account, type Watch, type Source } from "./api"
 import { CreateWatch } from "./CreateWatch"
 import { QuickCheck, type Preset } from "./QuickCheck"
 import { interval } from "./interval"
@@ -36,6 +36,7 @@ export function Dashboard({ account, brand, signedOut,view,draft }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [selected, setSelected] = useState<string>()
   const [created, setCreated] = useState(false)
+  const [stale,setStale] = useState(false)
   const loading = useRef(false)
 
   function togglePin(id: string) {
@@ -59,6 +60,7 @@ export function Dashboard({ account, brand, signedOut,view,draft }: Props) {
       refreshSearches()
       const [watches, sources] = await Promise.all([api<Watch[]>("/watches"), api<Source[]>("/sources")])
       setData({ watches, sources })
+      setStale(false)
     } catch (err) {
       if (err instanceof Error && "status" in err && err.status === 401) signedOut("Session expired. Sign in again.")
       else setError("Couldn’t update your watches. Try refreshing.")
@@ -77,6 +79,31 @@ export function Dashboard({ account, brand, signedOut,view,draft }: Props) {
     window.addEventListener("focus", refresh)
     return () => window.removeEventListener("focus", refresh)
   }, [refresh, creating, selected, settingsOpen, checking])
+
+  const hasActive = data?.watches.some(w=>w.status==="active")
+  useEffect(()=>{
+    if (!hasActive || busy || leaving || creating || selected || settingsOpen || checking || view==="searches") return
+    let cancelled=false
+    const timer=window.setInterval(async()=>{
+      if (document.hidden || loading.current) return
+      try {
+        const watches=await api<Watch[]>("/watches?account="+encodeURIComponent(account.id))
+        if (cancelled) return
+        const known=new Set(data?.watches.map(w=>w.id))
+        if (watches.some(w=>!known.has(w.id))) {
+          await refresh()
+          return
+        }
+        setData(current=>current && {...current,watches})
+        setStale(false)
+      } catch (err) {
+        if (cancelled) return
+        if (err instanceof ApiError && (err.status===401 || err.status===403)) signedOut("Session changed. Sign in again.")
+        else setStale(true)
+      }
+    },60000)
+    return ()=>{ cancelled=true; window.clearInterval(timer) }
+  },[account.id,hasActive,data,busy,leaving,creating,selected,settingsOpen,checking,view,refresh,signedOut])
 
   function addWatch(watch: Watch, source?: Source) {
     setData(current => current && { ...current, watches: [watch, ...current.watches],
@@ -164,6 +191,7 @@ export function Dashboard({ account, brand, signedOut,view,draft }: Props) {
           setData(current => current && {...current, watches: current.watches.filter(w => w.id !== selected)})
           setSelected(undefined)
         }}/>}
+      {stale && !error && <p role="status">Showing the last available readings. Refresh to try again.</p>}
       {created && <div role="status" className="success"><CheckCircle2 size={18}/><div>Watch created. The first check will establish a baseline.{" "}
         <button className="manage-alerts" onClick={() => setSettingsOpen(true)}>Manage alerts</button></div></div>}
       {error && <p role="alert" className="error">{error}</p>}
@@ -226,7 +254,7 @@ export function Dashboard({ account, brand, signedOut,view,draft }: Props) {
                 {url ? <a title={url} href={url} target="_blank" rel="noreferrer">{url} <ArrowUpRight size={14}/></a> : <p>Source unavailable</p>}
                 <small className={"monitor-reading"+(watch.stats?.failed?" has-error":"")}>
                   {watch.stats?.checked_at ? <>{watch.stats.count.toLocaleString()} {watch.stats.count===1?"check":"checks"} · {watch.stats.comparison ? comparisonLabels[watch.stats.comparison]+" · " : watch.stats.failed?"Failed":"Last checked"} <time dateTime={watch.stats.checked_at}>{new Date(watch.stats.checked_at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}</time></>
-                    : watch.created_at ? "" : "No checks yet"}
+                    : watch.status==="active" && watch.created_at ? "Waiting for first check" : "No checks yet"}
                 </small>
                 {watch.created_at && (!watch.stats?.checked_at || view==="monitors") && <small className="monitor-date">Created {new Date(watch.created_at).toLocaleDateString(undefined,{dateStyle:"medium"})}</small>}
               </div>

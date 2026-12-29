@@ -163,6 +163,11 @@ def register(credentials: Registration, request: Request, db: Database):
     return account
 
 
+@router.get("/recovery")
+def recovery_availability() -> dict[str, bool]:
+    return {"enabled": smtp.configured(settings)}
+
+
 @router.post("/forgot-password", status_code=202)
 def forgot_password(
     data: EmailRequest, request: Request, db: Database, tasks: BackgroundTasks

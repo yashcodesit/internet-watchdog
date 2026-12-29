@@ -42,10 +42,19 @@ function Access({ onLogin, notice, page }: { onLogin: (user: Account) => void; n
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(notice)
   const [email, setEmail] = useState("")
+  const [recovery, setRecovery] = useState<boolean>()
+  useEffect(()=>{
+    if (!forgot) return
+    let active=true
+    api<{enabled:boolean}>("/auth/recovery").then(result=>{
+      if (active) setRecovery(result.enabled)
+    }).catch(()=>{ if (active) setRecovery(false) })
+    return ()=>{active=false}
+  },[forgot])
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (busy) return
+    if (busy || (forgot && !recovery)) return
     const fields = new FormData(e.currentTarget)
     const password = String(fields.get("password") ?? "")
     if (register || reset) {
@@ -105,6 +114,7 @@ function Access({ onLogin, notice, page }: { onLogin: (user: Account) => void; n
     <section className="form-area">
       <form key={page} onSubmit={submit} onInput={() => {setError(""); setChanged(false)}}>
         <h1>{forgot ? "Forgot password?" : reset ? "Choose a new password" : register ? "Create your account" : "Welcome back"}</h1>
+        {forgot && !recovery ? <p role="status">{recovery===undefined ? "Checking recovery options…" : "Email recovery isn’t available yet. If you already have a reset code, you can still use it below."}</p> : <>
         <p>{forgot ? "Enter your account email to request a reset code." : reset ? "If this email has an account, look for a code in your inbox or spam folder. It expires in 10 minutes." : register ? "Save searches and get alerts when pages change." : "Sign in to your dashboard."}</p>
         {changed && page==="login" && <p role="status">Password changed. Sign in again on each device.</p>}
         <label htmlFor="email">Email address</label>
@@ -122,6 +132,7 @@ function Access({ onLogin, notice, page }: { onLogin: (user: Account) => void; n
         <button className="primary" disabled={busy} type="submit">
           {busy ? "Please wait…" : forgot ? "Send reset code" : reset ? "Reset password" : register ? "Create account" : "Sign in"} <ArrowRight size={19}/>
         </button>
+        </>}
         {!register && <div className="switch">
           <button type="button" disabled={busy} onClick={()=>{setError("");location.hash=forgot ? "reset" : "forgot"}}>
             {reset ? "Request another code" : forgot ? "I have a code" : "Forgot password?"}
