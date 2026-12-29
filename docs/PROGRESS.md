@@ -330,7 +330,7 @@ and verification against actual page layouts.
 - [x] **7B** Prepare production Compose, HTTPS, backups and recovery.
 - [x] **7C** Evaluate hosting eligibility, quotas, uptime and billing safeguards.
 - [x] **7D** Deploy to an approved independent host or demonstrate locally.
-- [ ] **7E** Run a 24-hour monitoring test and document limitations.
+- [x] **7E** Run a 24-hour monitoring test and document limitations.
 
 ### 7A verification
 
@@ -353,7 +353,7 @@ OCI A1 is a conditional trial candidate. Account acceptance, regional
 capacity and uninterrupted uptime remain unverified. No provider
 account was created and no paid resources were enabled.
 
-### 7D verification and 7E in progress
+### 7D verification and 7E complete
 
 [Production](https://internet-watchdog.vercel.app/) serves the dashboard
 and FastAPI from Vercel. Supabase runs PostgreSQL and checks for due
@@ -366,9 +366,13 @@ failed the 17-minute limit despite 184 successful readings and the expected
 alert counts. The restart finished at 09:10 UTC with 184 successful readings.
 Health passed. The homepage exceeded the limit by 22.461 milliseconds and
 recorded zero of one expected alert. Its keyword was present at baseline.
-Keep 7E open pending an uninterrupted run with a controlled keyword change.
 
 On 28 December the scheduler moved to 20-second dispatch. The worker can
 continue to another host after a deferral. The [controlled release
 probe](../deploy/vercel/README.md#test-a-real-keyword-transition) exercises
 one keyword appearance and subsequent deduplication without editing the homepage.
+
+On 29 December 2026, both [production monitors](RELEASE_CHECKS.md#production-monitoring-run)
+passed on `c63953d`. All 192 readings succeeded. The longest gap was
+15 minutes 24.455 seconds. The controlled change generated one in-app alert
+and the unchanged page generated none. Production SMTP remains unverified.

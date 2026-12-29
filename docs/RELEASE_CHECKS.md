@@ -71,10 +71,23 @@ keyword change and check scheduling delays against the same limit.
 Both temporary accounts and the finish job were gone at 09:16 UTC.
 The normal watchdog-poll job remained enabled.
 
+**Phase 7E passed on c63953d at 12:16 UTC on 29 December 2026.**
+
+| Monitor | Span | Readings | Errors | Longest gap | Alerts (actual / expected) | Result |
+|---|---|---:|---:|---|---|---|
+| dec28-transition | 24h 17m 58.731s | 96 | 0 | 15m 22.257s | 1 / 1 | Passed |
+| dec28-unchanged | 24h 17m 56.391s | 96 | 0 | 15m 24.455s | 0 / 0 | Passed |
+
+The changing page started pending and produced exactly one event after
+publication. The health control stayed quiet. Both test accounts and the
+finish job were removed. The scheduler remained active every 20 seconds.
+This run covered two controlled URLs and in-app alerts. It did not verify
+external email delivery, third-party retailer access or sustained high load.
+
 ```sql
 select * from watchdog_release.soak_results order by probe;
 select jobname, active from cron.job
-where jobname in ('watchdog-poll', 'watchdog-finish-dec26', 'watchdog-finish-40079d7');
+where jobname in ('watchdog-poll', 'watchdog-finish-dec26', 'watchdog-finish-40079d7', 'watchdog-finish-dec28');
 ```
 
 Both rows must pass. Each must span 24 hours or more with no failed
